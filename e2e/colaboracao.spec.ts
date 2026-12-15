@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page, type WebSocketRoute } from '@playwright/test'
 import {
   aceitarConvite,
   criarDocumento,
@@ -16,9 +16,9 @@ import {
  * Colaboração em tempo real com DOIS visitantes (dois contextos = duas sessões).
  * Precisa da API .NET e do Worker (WebSocket + Durable Object) no ar.
  *
- * Cuidado com o limite do Worker: 100 mensagens por conexão a cada 10 s
- * (workers/collaboration/limits.ts). Cada tecla gera ~2 mensagens (atualização do
- * documento + cursor), então as frases são curtas e digitadas com atraso.
+ * Limite do Worker: 1000 mensagens por conexão a cada 10 s (workers/collaboration/limits.ts).
+ * Com o cursor em ritmo controlado (src/components/editor/collabPacing.ts), cada tecla gera
+ * ~1 mensagem; as frases digitadas com atraso ficam muito abaixo disso.
  */
 
 const ESPERA_CONVERGIR = 30_000
@@ -103,6 +103,102 @@ test.describe('Colaboração em tempo real', () => {
         .toEqual({ iguais: true, faltamEmA: [], faltamEmB: [] })
     } finally {
       await fecharTodos(a, b)
+    }
+  })
+
+  test('conexão cortada com 4429 no meio da digitação reconecta e não perde texto', async ({ browser, baseURL }) => {
+    test.setTimeout(240_000)
+    let a: Visitante | undefined
+    let b: Visitante | undefined
+    try {
+      a = await novoVisitante(browser, baseURL)
+      b = await novoVisitante(browser, baseURL)
+      const pa = a.page
+      const pb = b.page
+
+      // Intermediário no WebSocket de A: repassa tudo ao Worker e deixa o teste cortar a conexão
+      // do lado do navegador com o mesmo código que o Worker usa para enxurrada de mensagens.
+      const conexoes: Array<{ ws: WebSocketRoute; abertaEm: number }> = []
+      await pa.routeWebSocket(/\/parties\/collab-sessions\//, (ws) => {
+        ws.connectToServer()
+        conexoes.push({ ws, abertaEm: Date.now() })
+      })
+      // A rota só vale para páginas carregadas depois do registro; o login já carregou uma.
+      await pa.goto('/dashboard')
+
+      const id = await criarDocumento(pa, tituloUnico('E2E reconexão'))
+      const edA = await esperarEditor(pa, true)
+      await esperarConectado(pa)
+      const link = await gerarConvite(pa, 'editor')
+      await aceitarConvite(pb, link)
+      await expect(pb).toHaveURL(new RegExp(`/document/${id}`))
+      const edB = await esperarEditor(pb, true)
+      await esperarConectado(pb)
+
+      const antes = 'antes-da-queda'
+      const durante = ' durante-a-queda-sem-rede'
+      const depois = ' depois-de-voltar'
+      await edA.click()
+      await pa.keyboard.type(antes, { delay: 40 })
+      await expect(edB).toContainText(antes, { timeout: ESPERA_CONVERGIR })
+
+      // Corta no meio da digitação: o texto de `durante` é digitado com a conexão caída.
+      const total = conexoes.length
+      const digitando = pa.keyboard.type(durante, { delay: 80 })
+      await pa.waitForTimeout(500)
+      const cortadaEm = Date.now()
+      await conexoes[total - 1].ws.close({ code: 4429, reason: 'excesso de mensagens' })
+      await expect(pa.getByText('Reconectando…', { exact: true })).toBeVisible({ timeout: 5_000 })
+      await digitando
+
+      // Volta sozinho, sem virar "sem permissão", depois de esperar o backoff (2 a 4 s para 4429).
+      await expect.poll(() => conexoes.length, { timeout: ESPERA_CONVERGIR }).toBeGreaterThan(total)
+      expect(conexoes[total].abertaEm - cortadaEm).toBeGreaterThanOrEqual(1_500)
+      await esperarConectado(pa)
+      await expect(pa.getByText('Sem permissão')).toHaveCount(0)
+
+      await pa.keyboard.type(depois, { delay: 40 })
+
+      const esperado = antes + durante + depois
+      await expect
+        .poll(
+          async () => {
+            const [ta, tb] = await Promise.all([textoSemCursores(edA), textoSemCursores(edB)])
+            return { a: ta.includes(esperado), b: tb.includes(esperado), iguais: ta === tb }
+          },
+          { timeout: ESPERA_CONVERGIR, message: 'nenhum texto digitado durante a queda pode se perder' },
+        )
+        .toEqual({ a: true, b: true, iguais: true })
+    } finally {
+      await fecharTodos(a, b)
+    }
+  })
+
+  test('cada tecla gera ~1 mensagem no WebSocket, não 2 (cursor em ritmo controlado)', async ({ browser, baseURL }) => {
+    test.setTimeout(180_000)
+    let a: Visitante | undefined
+    try {
+      a = await novoVisitante(browser, baseURL)
+      const pa = a.page
+      let enviadas = 0
+      pa.on('websocket', (ws) => {
+        if (ws.url().includes('/parties/collab-sessions/')) ws.on('framesent', () => enviadas++)
+      })
+      await criarDocumento(pa, tituloUnico('E2E mensagens por tecla'))
+      const ed = await esperarEditor(pa, true)
+      await esperarConectado(pa)
+      await ed.click()
+      await pa.waitForTimeout(1_000)
+
+      const frase = 'trinta-teclas-medidas-uma-a-um'
+      const antes = enviadas
+      await pa.keyboard.type(frase, { delay: 80 })
+      await pa.waitForTimeout(1_000) // deixa sair a posição final do cursor
+      const porTecla = (enviadas - antes) / frase.length
+      // Sem o ritmo controlado seriam ~2 (atualização do documento + cursor) por tecla.
+      expect(porTecla).toBeLessThanOrEqual(1.3)
+    } finally {
+      await fecharTodos(a)
     }
   })
 
