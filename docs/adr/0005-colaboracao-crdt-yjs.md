@@ -1,4 +1,4 @@
-# ADR 0002 — Colaboração em tempo real com Yjs (CRDT) em Durable Objects
+# ADR 0005 — Colaboração em tempo real com Yjs (CRDT) em Durable Objects
 
 - Status: aceita
 - Data: 15/12/2026
@@ -50,7 +50,7 @@ Servidor Yjs:
 
 ## Riscos residuais aceitos
 
-- **Papel verificado só na conexão.** Quem perde acesso ou tem o papel rebaixado continua conectado até reconectar. O token não é revalidado com a conexão aberta, e o socket não fecha quando ele expira. A próxima reconexão já pede um token novo à API.
+- **Revogação leva até 10 minutos.** O papel é verificado na conexão. A sessão, porém, vence no `exp` do token (teto de 10 min): o Durable Object fecha com 4401, e o cliente reconecta pedindo token novo à API, que reconfere o papel. Até lá, quem perdeu acesso continua conectado. Um editor rebaixado a leitor mantém a interface editável até recarregar, mas suas escritas são descartadas no servidor depois da reconexão. Revogação instantânea exigiria a API avisar o Worker, o que não foi feito.
 - **Conexão sem cabeçalho `Origin`.** É aceita, porque clientes fora do navegador não o enviam. O token assinado continua obrigatório.
 - **Sem limite total de tamanho do documento no DO.** Mensagens acima de 1 MB fecham a conexão com código 1008. Rajadas acima de 1000 mensagens em 10 s fecham com código 4429, que é transitório: o cliente reconecta, e cada sala aceita no máximo 50 conexões. Um editor legítimo ainda pode fazer o documento crescer aos poucos. A API limita `yjsState` a 2 MB por gravação.
 - **Awareness e clientID controlados pelo cliente.** Um cliente modificado pode falsificar nome, cor e clientID no cursor. Ele não ganha permissão alguma.
