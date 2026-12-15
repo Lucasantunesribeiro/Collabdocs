@@ -11,6 +11,7 @@ import {
   safeColor,
 } from './utils'
 import type { ConnectionState, Peer } from './types'
+import { AwarenessScheduler, nextReconnectAttempt, reconnectDelay } from './collabPacing'
 
 export interface CollabToken {
   token: string
@@ -93,7 +94,8 @@ export function useCollabSession({ docId, initialYjsState, fetchCollabToken }: O
       const p = new YProvider(host, docId, ydoc, {
         party: 'collab-sessions',
         protocol,
-        maxBackoffTime: 10_000,
+        // A espera entre tentativas é nossa (backoff com jitter em _reconnectWS abaixo); a do provider fica zerada.
+        maxBackoffTime: 0,
         // Nunca lança: o provider ignora/propaga mal erros aqui. Em falha de rede reaproveita o token anterior.
         params: async () => {
           if (pending) {
@@ -115,9 +117,49 @@ export function useCollabSession({ docId, initialYjsState, fetchCollabToken }: O
       })
       provider = p
 
+      // Reconexão: o provider espera só 100 ms fixos depois de uma conexão aberta cair.
+      // Trocamos por backoff exponencial com jitter, que respeita o 4429 do Worker.
+      let attempt = 0
+      let openedAt: number | null = null
+      let reconnectTimer: ReturnType<typeof setTimeout> | undefined
+      const reconnectNow = p._reconnectWS.bind(p)
+      p._reconnectWS = () =>
+        new Promise<void>((resolve) => {
+          reconnectTimer = setTimeout(() => {
+            reconnectTimer = undefined
+            if (cancelled || denied || !p.shouldConnect) return resolve()
+            resolve(reconnectNow())
+          }, reconnectDelay(attempt))
+        })
+
+      // Cursor (awareness) em ritmo controlado: no lugar do envio imediato do provider.
+      const awareness = p.awareness
+      const pacer = new AwarenessScheduler({
+        send: (ids) => {
+          // Cliente removido ao cair a conexão perde o `meta`; codificá-lo lançaria erro.
+          const live = ids.filter((id) => awareness.meta.has(id))
+          if (live.length) p._awarenessUpdateHandler({ added: [], updated: live, removed: [] }, null)
+        },
+      })
+      awareness.off('change', p._awarenessUpdateHandler)
+      const onAwarenessOut = (
+        { added, updated, removed }: { added: number[]; updated: number[]; removed: number[] },
+        origin: unknown,
+      ) => {
+        // Mudança que veio do servidor: ele já repassou a todos, devolver seria eco.
+        if (origin === p) return
+        pacer.push([...added, ...updated, ...removed])
+      }
+      awareness.on('change', onAwarenessOut)
+      const onDocUpdate = (_update: Uint8Array, origin: unknown) => {
+        if (origin !== p) pacer.noteEdit()
+      }
+      ydoc.on('update', onDocUpdate)
+
       const onStatus = ({ status }: { status: string }) => {
         if (denied || cancelled) return
         if (status === 'connected') {
+          openedAt = Date.now()
           everConnected = true
           setConnection('connected')
         } else if (status === 'connecting') {
@@ -127,7 +169,9 @@ export function useCollabSession({ docId, initialYjsState, fetchCollabToken }: O
         }
       }
       const onClose = (event: { code?: number } | undefined) => {
-        if (isDeniedCloseCode(event?.code)) markDenied()
+        if (isDeniedCloseCode(event?.code)) return markDenied()
+        attempt = nextReconnectAttempt(attempt, event?.code, openedAt === null ? null : Date.now() - openedAt)
+        openedAt = null
       }
       const onSync = (isSynced: boolean) => {
         if (!cancelled) setSynced(isSynced)
@@ -136,7 +180,6 @@ export function useCollabSession({ docId, initialYjsState, fetchCollabToken }: O
       p.on('connection-close', onClose)
       p.on('sync', onSync)
 
-      const awareness = p.awareness
       const onAwareness = () => {
         const seen = new Set<string>()
         const list: Peer[] = []
@@ -174,6 +217,10 @@ export function useCollabSession({ docId, initialYjsState, fetchCollabToken }: O
         p.off('connection-close', onClose)
         p.off('sync', onSync)
         awareness.off('change', onAwareness)
+        awareness.off('change', onAwarenessOut)
+        ydoc.off('update', onDocUpdate)
+        pacer.dispose()
+        if (reconnectTimer) clearTimeout(reconnectTimer)
         window.removeEventListener('offline', onOffline)
         window.removeEventListener('online', onOnline)
         p.destroy()

@@ -111,7 +111,9 @@ Saída JSON em snake_case (como hoje); entrada aceita camelCase ou snake_case. E
   - Depois de validar, o Worker apaga os cabeçalhos `x-collab-*` que vieram do cliente e repassa ao Durable Object `x-collab-user`, `x-collab-name` e `x-collab-role`.
 - No Durable Object:
   - Um `viewer` recebe atualizações e envia awareness (cursor e presença), mas **qualquer atualização de documento que ele enviar é descartada**.
-  - Mensagens acima de 1 MB fazem o servidor fechar a conexão com código 1008. Mais de 1000 mensagens em 10 s numa conexão fecham com código 4429, que o cliente trata como corte transitório: reconecta e reenvia o que faltou. O limite antigo, de 100, cortava quem digita rápido (cada tecla gera cerca de 2 mensagens) e fazia perder texto.
+  - Mensagens acima de 1 MB fazem o servidor fechar a conexão com código 1008. Mais de 1000 mensagens em 10 s numa conexão fecham com código 4429, que o cliente trata como corte transitório: reconecta e reenvia o que faltou. O limite antigo, de 100, cortava quem digita rápido e fazia perder texto.
+  - Reconexão no cliente (`src/components/editor/collabPacing.ts`): backoff exponencial com jitter (base 500 ms, teto 30 s, metade fixa e metade sorteada). Depois de um 4429 a primeira tentativa espera de 2 a 4 s. Uma conexão que ficou aberta 10 s ou mais zera o backoff.
+  - Cursor (awareness) em ritmo controlado no cliente: no máximo 10 mensagens por segundo; enquanto a pessoa digita, no máximo 1 por segundo, com a posição final enviada até 300 ms depois de parar. Cada tecla gera cerca de 1 mensagem, não 2. Mudanças de awareness recebidas do servidor não são reenviadas (eco).
 - Persistência: o estado Yjs fica no armazenamento SQLite do Durable Object. `onLoad` lê e `onSave` grava (com debounce de 2 s e espera máxima de 10 s), dividido em pedaços de até 1 MB.
 - `GET /api/health` → `{ status: "healthy" }`.
 - CORS só no `/api/health`; o WebSocket não usa CORS.
