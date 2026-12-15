@@ -13,7 +13,7 @@ export function Logo({ href = '/' }: { href?: string }) {
   return (
     <Link href={href} className="inline-flex min-h-[44px] items-center gap-2 font-display text-lg font-semibold">
       <span aria-hidden className="grid h-7 w-7 place-items-center rounded-lg bg-accent text-sm font-bold text-accent-fg">C</span>
-      {t('app.name')}
+      <span className="max-[399px]:sr-only">{t('app.name')}</span>
     </Link>
   )
 }
