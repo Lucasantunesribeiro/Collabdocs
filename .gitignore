@@ -84,3 +84,9 @@ CLAUDE.md
 Descricao_Portfolio.md
 Descricao_Portfolio_Collabdocs.md
 Descricao_Portfolio_SmartFinance.md
+
+# agent skills config (local, seeded from ~/.agents/mattpocock-config)
+docs/agents/
+
+# capturas locais do Playwright MCP
+.playwright-mcp/
