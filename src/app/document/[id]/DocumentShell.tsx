@@ -1,13 +1,21 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useSession } from 'next-auth/react'
 import { AlertCircle, ArrowLeft, Download, FileQuestion, History, Lock, Pencil, Share2, Check, X } from 'lucide-react'
 import AppHeader from '@/components/AppHeader'
 import Dialog from '@/components/Dialog'
 import RoleBadge from '@/components/RoleBadge'
+import { EditorLoader } from '@/components/editor/EditorLoader'
+import type { EditorApi } from '@/components/editor/types'
+import ExportPanel from '@/components/document/ExportPanel'
+import HistoryPanel from '@/components/document/HistoryPanel'
+import SharePanel from '@/components/document/SharePanel'
+import { EDITOR_LABELS } from '@/components/document/editorLabels'
+import { withStatus } from '@/components/document/utils'
 import { useT } from '@/i18n/provider'
-import { api, isApiError } from '@/lib/api'
+import { api, fetchCollabToken, isApiError } from '@/lib/api'
 import type { Document } from '@/types/api'
 
 type State =
@@ -31,7 +39,9 @@ function Notice({ icon, title, body, children }: { icon: React.ReactNode; title:
 }
 
 export default function DocumentShell({ id }: { id: string }) {
-  const { t } = useT()
+  const { t, lang } = useT()
+  const { data: session } = useSession()
+  const [editorApi, setEditorApi] = useState<EditorApi | null>(null)
   const [state, setState] = useState<State>({ status: 'loading' })
   const [panel, setPanel] = useState<Panel>(null)
   const [editing, setEditing] = useState(false)
@@ -42,6 +52,7 @@ export default function DocumentShell({ id }: { id: string }) {
   useEffect(() => {
     let cancelled = false
     setState({ status: 'loading' })
+    setEditorApi(null)
     api
       .getDocument(id)
       .then(({ document }) => !cancelled && setState({ status: 'ready', doc: document }))
@@ -74,6 +85,27 @@ export default function DocumentShell({ id }: { id: string }) {
       setRenameError(isApiError(e) ? e.message : t('doc.renameFailed'))
     }
   }, [id, state, t, titleDraft])
+
+  const docId = state.status === 'ready' ? state.doc.id : null
+  const getToken = useCallback(async () => {
+    if (!docId) throw withStatus('no document', 404)
+    try {
+      const { token, url } = await fetchCollabToken(docId)
+      return { token, url }
+    } catch (e) {
+      // o editor usa 401/403/404 para decidir o estado "sem permissão"
+      throw isApiError(e) ? withStatus(e.message, e.status) : e
+    }
+  }, [docId])
+  const onSave = useCallback(
+    async (p: { html: string; yjsState: string; snapshot?: boolean }) => {
+      if (!docId) return
+      // sem expectedVersion: o CRDT resolve a concorrência
+      await api.updateDocument(docId, { content: p.html, yjsState: p.yjsState, snapshot: p.snapshot })
+    },
+    [docId],
+  )
+  const editorLabels = useMemo(() => EDITOR_LABELS[lang], [lang])
 
   const back = (
     <Link href="/dashboard" className="btn-secondary">
@@ -121,6 +153,7 @@ export default function DocumentShell({ id }: { id: string }) {
 
   const { doc } = state
   const canRename = doc.role !== 'viewer'
+  const isOwner = doc.role === 'owner'
   const panelTitle = panel === 'share' ? t('doc.share') : panel === 'history' ? t('doc.history') : t('doc.export')
 
   return (
@@ -165,22 +198,39 @@ export default function DocumentShell({ id }: { id: string }) {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="btn-secondary" onClick={() => setPanel('share')}><Share2 size={16} aria-hidden /> {t('doc.share')}</button>
+            {isOwner && (
+              <button type="button" className="btn-secondary" onClick={() => setPanel('share')}><Share2 size={16} aria-hidden /> {t('doc.share')}</button>
+            )}
             <button type="button" className="btn-secondary" onClick={() => setPanel('history')}><History size={16} aria-hidden /> {t('doc.history')}</button>
             <button type="button" className="btn-secondary" onClick={() => setPanel('export')}><Download size={16} aria-hidden /> {t('doc.export')}</button>
           </div>
         </div>
 
-        {/*
-          TODO(editor): montar aqui o editor colaborativo de src/components/editor/CollaborativeEditor.
-          Props esperadas: docId, document (content, yjs_state, version), role, user (id, name).
-          Token de colaboração: fetchCollabToken(docId) de '@/lib/api'. Textos: useT() de '@/i18n/provider'.
-        */}
-        <div data-editor-slot className="card min-h-[360px]" />
+        {session?.user ? (
+          <EditorLoader
+            key={doc.id}
+            docId={doc.id}
+            role={doc.role}
+            user={{ id: session.user.id, name: session.user.name || session.user.email || '' }}
+            initialHtml={doc.content}
+            initialYjsState={doc.yjs_state}
+            fetchCollabToken={getToken}
+            onSave={onSave}
+            onReady={setEditorApi}
+            labels={editorLabels}
+          />
+        ) : (
+          <div className="card min-h-[360px]" aria-busy="true">
+            <p className="sr-only" role="status">{t('doc.sessionLoading')}</p>
+            <div className="skeleton m-4 h-80" aria-hidden />
+          </div>
+        )}
       </main>
 
       <Dialog open={panel !== null} onClose={() => setPanel(null)} title={panelTitle}>
-        <p className="text-sm text-muted">{t('doc.panelSoon')}</p>
+        {panel === 'share' && isOwner && <SharePanel docId={doc.id} />}
+        {panel === 'history' && <HistoryPanel docId={doc.id} role={doc.role} editorApi={editorApi} />}
+        {panel === 'export' && <ExportPanel title={doc.title} editorApi={editorApi} />}
         <div className="mt-5 flex justify-end">
           <button type="button" className="btn-secondary" onClick={() => setPanel(null)}>{t('common.close')}</button>
         </div>
