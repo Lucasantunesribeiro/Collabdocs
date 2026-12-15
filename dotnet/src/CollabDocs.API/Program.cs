@@ -33,8 +33,9 @@ var jwtSecret = JwtSettings.RequireSecret(builder.Configuration);
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 5 * 1024 * 1024);
 
 // ── Banco (Neon): reconexão automática em falhas transitórias ────────────────
-var connectionString = builder.Configuration.GetConnectionString("Default")
-    ?? throw new InvalidOperationException("ConnectionStrings:Default não configurada.");
+// Neon e Render mostram a string como URI (postgresql://...); o Npgsql só entende "Host=...;".
+var connectionString = PostgresConnectionString.Normalize(builder.Configuration.GetConnectionString("Default")
+    ?? throw new InvalidOperationException("ConnectionStrings:Default não configurada."));
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString, npgsql =>
         npgsql.EnableRetryOnFailure(maxRetryCount: 4, maxRetryDelay: TimeSpan.FromSeconds(8), errorCodesToAdd: null)));

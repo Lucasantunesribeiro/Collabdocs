@@ -210,6 +210,7 @@ aws lambda update-function-code \
 ```
 ConnectionStrings__Default=Host=...;Database=...;Username=...;Password=...;SSL Mode=Require
 ```
+Também vale colar a URI que o painel do Neon mostra (`postgresql://usuario:senha@host/banco?sslmode=require`): a API converte para o formato do Npgsql na partida.
 
 **RabbitMQ / Redis**: Omitidos intencionalmente na produção. O app degrada graciosamente:
 - Sem `RabbitMQ:Host` → `OutboxPublisherService` não registrado; mensagens acumulam no DB
