@@ -1,3 +1,7 @@
+# Render: somente o serviço web da API .NET (plano gratuito, Docker).
+# Banco: Neon (externo). Cole a connection string e o segredo JWT no painel do Render
+# (variáveis com sync: false nunca ficam no repositório).
+# Sem RabbitMQ nem Redis: a API degrada para o modo sem fila e sem cache.
 services:
   - type: web
     name: collabdocs-dotnet-api
@@ -5,23 +9,13 @@ services:
     dockerfilePath: dotnet/src/CollabDocs.API/Dockerfile
     dockerContext: dotnet
     plan: free
+    healthCheckPath: /api/health
     envVars:
       - key: ASPNETCORE_ENVIRONMENT
         value: Production
-      - key: ASPNETCORE_URLS
-        value: http://+:10000
       - key: ConnectionStrings__Default
-        fromDatabase:
-          name: collabdocs-db
-          property: connectionString
+        sync: false
       - key: Jwt__Secret
         sync: false
       - key: AllowedOrigins__0
         value: https://collabdocs-app.vercel.app
-    healthCheckPath: /api/health
-
-databases:
-  - name: collabdocs-db
-    plan: free
-    databaseName: collabdocs
-    user: collabdocs

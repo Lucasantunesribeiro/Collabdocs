@@ -52,7 +52,7 @@ Saída JSON em snake_case (como hoje); entrada aceita camelCase ou snake_case. E
 
 ### Rotas
 
-- `GET /api/health` → `{ status, database }` (sem autenticação).
+- `GET /api/health` → `{ status: "ok" }`, só liveness, sem tocar no banco (o keep-alive do GitHub Actions bate aqui a cada 10 min e não pode manter o Neon acordado). `GET /api/health/db` → `{ status, database }`, testa o banco. Nenhum dos dois exige autenticação.
 - `GET /api/documents?search=<texto>` → `{ documents: DocumentSummary[], count }`. A busca usa ILIKE em título e texto puro.
 - `POST /api/documents` `{ title, content?, visibility? }` → 201 `{ document: Document }`. Título com 1 a 200 caracteres. `content` em HTML; o padrão é vazio.
 - `GET /api/documents/{id}` → `{ document: Document }`.
