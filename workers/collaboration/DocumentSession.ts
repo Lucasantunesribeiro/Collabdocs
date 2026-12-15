@@ -6,10 +6,12 @@ import { isCollabRole, type CollabRole } from './token';
 import {
   CLOSE_POLICY_VIOLATION,
   CLOSE_RATE_LIMITED,
+  CLOSE_SESSION_EXPIRED,
   MAX_CONNECTIONS_PER_ROOM,
   MAX_MESSAGE_BYTES,
   MessageRateLimiter,
   messageSize,
+  sessionDeadline,
 } from './limits';
 import { shouldDiscardForReadOnly } from './protocol';
 import { joinChunks, splitChunks } from './persistence';
@@ -18,6 +20,8 @@ interface ConnState {
   userId: string;
   name: string;
   role: CollabRole;
+  /** Fim da autorização (ms). Depois disso a conexão é fechada com 4401. */
+  expiresAt: number;
 }
 
 /**
@@ -26,7 +30,8 @@ interface ConnState {
  * (`new_sqlite_classes`) já garante armazenamento SQLite, não precisa de migração nova.
  *
  * Confiança: o Worker (workers/index.ts) já validou o token e repassou
- * x-collab-user/name/role. O papel vem da API .NET dentro do token (vida de 10 min).
+ * x-collab-user/name/role/exp. O papel vem da API .NET dentro do token (vida de 10 min), e a
+ * conexão só vale até o exp: depois fecha com 4401 e o cliente volta com token (e papel) novo.
  */
 export class DocumentSession extends YServer {
   // Debounce de 2 s, espera máxima de 10 s (contrato, seção 4).
@@ -37,6 +42,7 @@ export class DocumentSession extends YServer {
   static options = { hibernate: false };
 
   private readonly limiters = new Map<string, MessageRateLimiter>();
+  private readonly expiryTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private dirty = false;
 
   async onStart(): Promise<void> {
@@ -103,14 +109,28 @@ export class DocumentSession extends YServer {
       connection.close(CLOSE_POLICY_VIOLATION, 'sala cheia');
       return;
     }
+    const expiresAt = sessionDeadline(h.get('x-collab-exp'));
+    if (expiresAt === null) {
+      connection.close(CLOSE_POLICY_VIOLATION, 'prazo da sessão ausente');
+      return;
+    }
+    if (expiresAt <= Date.now()) {
+      connection.close(CLOSE_SESSION_EXPIRED, 'sessão expirada');
+      return;
+    }
     let name = '';
     try {
       name = decodeURIComponent(h.get('x-collab-name') ?? '');
     } catch {
       /* nome malformado: segue vazio */
     }
-    connection.setState({ userId, name, role } satisfies ConnState);
+    connection.setState({ userId, name, role, expiresAt } satisfies ConnState);
     this.limiters.set(connection.id, new MessageRateLimiter());
+    // Sem hibernação o DO fica vivo enquanto houver conexão, então o timer é confiável.
+    this.expiryTimers.set(
+      connection.id,
+      setTimeout(() => connection.close(CLOSE_SESSION_EXPIRED, 'sessão expirada'), expiresAt - Date.now())
+    );
     logger.info('conexão aberta', { room: this.name, userId, role });
     return super.onConnect(connection, ctx);
   }
@@ -125,6 +145,12 @@ export class DocumentSession extends YServer {
   }
 
   onMessage(connection: Connection, message: WSMessage): void {
+    // 0) Autorização vencida: nada mais é aceito (o timer pode atrasar alguns ms).
+    const expiresAt = (connection.state as ConnState | null)?.expiresAt ?? 0;
+    if (Date.now() >= expiresAt) {
+      connection.close(CLOSE_SESSION_EXPIRED, 'sessão expirada');
+      return;
+    }
     // 1) Limites por conexão: mensagem grande ou enxurrada => fecha com 1008.
     if (messageSize(message) > MAX_MESSAGE_BYTES) {
       logger.warn('mensagem acima do limite', { room: this.name, conn: connection.id });
@@ -170,6 +196,9 @@ export class DocumentSession extends YServer {
     wasClean: boolean
   ): Promise<void> {
     this.limiters.delete(connection.id);
+    const timer = this.expiryTimers.get(connection.id);
+    if (timer !== undefined) clearTimeout(timer);
+    this.expiryTimers.delete(connection.id);
     await super.onClose(connection, code, reason, wasClean);
     // Última pessoa saiu: grava já, sem esperar o debounce (o DO pode ser descartado logo depois).
     if (this.dirty && [...this.getConnections()].length === 0) {

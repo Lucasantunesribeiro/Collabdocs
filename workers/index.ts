@@ -88,6 +88,7 @@ const worker = {
         headers.set('x-collab-user', result.claims.userId);
         headers.set('x-collab-name', encodeURIComponent(result.claims.name));
         headers.set('x-collab-role', result.claims.role);
+        headers.set('x-collab-exp', String(result.claims.exp));
         return new Request(req, { headers });
       },
     });

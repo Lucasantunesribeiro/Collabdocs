@@ -31,7 +31,7 @@ O token de colaboração é emitido assim:
 2. Chama `GET /api/documents/{id}/permission` na API .NET, com um token de API.
 3. Se a resposta for 200, assina um token com o `role` que a API devolveu. Se for 403 ou 404, devolve o mesmo código.
 
-**A API .NET é a única fonte da verdade sobre permissões.** O Worker confia no `role` do token, que dura no máximo 10 minutos, e não consulta banco nenhum.
+**A API .NET é a única fonte da verdade sobre permissões.** O Worker confia no `role` do token, que dura no máximo 10 minutos, e não consulta banco nenhum. A conexão também só vale até o `exp` do token (teto de 10 min): nessa hora o Durable Object fecha com 4401 e o cliente volta com token novo. Assim, revogar acesso ou rebaixar editor para leitor vale em até 10 minutos, mesmo com o WebSocket aberto. Se a renovação devolver 403 ou 404, o cliente para de tentar e mostra acesso negado.
 
 ## 3. API .NET (base `/api`; o navegador chama via `/api/dotnet/...`)
 
@@ -112,6 +112,7 @@ Saída JSON em snake_case (como hoje); entrada aceita camelCase ou snake_case. E
 - No Durable Object:
   - Um `viewer` recebe atualizações e envia awareness (cursor e presença), mas **qualquer atualização de documento que ele enviar é descartada**.
   - Mensagens acima de 1 MB fazem o servidor fechar a conexão com código 1008. Mais de 1000 mensagens em 10 s numa conexão fecham com código 4429, que o cliente trata como corte transitório: reconecta e reenvia o que faltou. O limite antigo, de 100, cortava quem digita rápido e fazia perder texto.
+  - Prazo da sessão: o Worker repassa o `exp` do token em `x-collab-exp`. O Durable Object fecha a conexão com código 4401 quando o prazo chega (timer) e também ao receber mensagem depois dele. O 4401 é transitório, como o 4429; 1008, 4001 e 4003 são negação definitiva.
   - Reconexão no cliente (`src/components/editor/collabPacing.ts`): backoff exponencial com jitter (base 500 ms, teto 30 s, metade fixa e metade sorteada). Depois de um 4429 a primeira tentativa espera de 2 a 4 s. Uma conexão que ficou aberta 10 s ou mais zera o backoff.
   - Cursor (awareness) em ritmo controlado no cliente: no máximo 10 mensagens por segundo; enquanto a pessoa digita, no máximo 1 por segundo, com a posição final enviada até 300 ms depois de parar. Cada tecla gera cerca de 1 mensagem, não 2. Mudanças de awareness recebidas do servidor não são reenviadas (eco).
 - Persistência: o estado Yjs fica no armazenamento SQLite do Durable Object. `onLoad` lê e `onSave` grava (com debounce de 2 s e espera máxima de 10 s), dividido em pedaços de até 1 MB.

@@ -33,7 +33,7 @@ describe('verifyCollabToken', () => {
     const r = await verifyCollabToken(await mint({ role: 'owner' }), SECRET, ROOM);
     expect(r).toEqual({
       ok: true,
-      claims: { userId: 'user-1', name: 'João', docId: ROOM, role: 'owner' },
+      claims: { userId: 'user-1', name: 'João', docId: ROOM, role: 'owner', exp: expect.any(Number) },
     });
   });
 

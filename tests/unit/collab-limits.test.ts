@@ -4,6 +4,8 @@ import {
   isOriginAllowed,
   messageSize,
   MAX_MESSAGE_BYTES,
+  MAX_SESSION_MS,
+  sessionDeadline,
 } from '../../workers/collaboration/limits';
 import { splitChunks, joinChunks, CHUNK_BYTES } from '../../workers/collaboration/persistence';
 
@@ -64,5 +66,21 @@ describe('chunks de persistência', () => {
   it('vazio => nenhum pedaço', () => {
     expect(splitChunks(new Uint8Array())).toEqual([]);
     expect(joinChunks([])).toEqual(new Uint8Array());
+  });
+});
+
+describe('sessionDeadline', () => {
+  const now = 1_700_000_000_000;
+  it('usa o exp do token quando ele vence antes de 10 min', () => {
+    expect(sessionDeadline(String(now / 1000 + 60), now)).toBe(now + 60_000);
+  });
+  it('limita a 10 min mesmo com token de vida longa', () => {
+    expect(sessionDeadline(String(now / 1000 + 3600), now)).toBe(now + MAX_SESSION_MS);
+  });
+  it('devolve prazo no passado para token aceito pela tolerância de relógio', () => {
+    expect(sessionDeadline(String(now / 1000 - 30), now)).toBeLessThan(now);
+  });
+  it.each([null, '', 'abc', '0', '-5'])('falha fechada com exp %j', (exp) => {
+    expect(sessionDeadline(exp, now)).toBeNull();
   });
 });

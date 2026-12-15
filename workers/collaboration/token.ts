@@ -19,6 +19,8 @@ export interface CollabClaims {
   name: string;
   docId: string;
   role: CollabRole;
+  /** Expiração do token em segundos (claim exp, sempre presente: requiredClaims). */
+  exp: number;
 }
 
 export type TokenResult =
@@ -62,7 +64,7 @@ export async function verifyCollabToken(
     return { ok: false, status: 401, reason };
   }
 
-  const { sub, name, docId, role } = payload as Record<string, unknown>;
+  const { sub, name, docId, role, exp } = payload as Record<string, unknown>;
   if (typeof sub !== 'string' || !sub || typeof docId !== 'string' || !docId || !isCollabRole(role)) {
     return { ok: false, status: 401, reason: 'claims inválidos' };
   }
@@ -77,6 +79,7 @@ export async function verifyCollabToken(
       name: typeof name === 'string' ? name.slice(0, 100) : '',
       docId,
       role,
+      exp: exp as number,
     },
   };
 }

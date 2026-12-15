@@ -12,6 +12,23 @@ export const CLOSE_POLICY_VIOLATION = 1008;
  * tratar como corte transitório (reconecta e reenvia o que faltou) e não como falta de permissão.
  */
 export const CLOSE_RATE_LIMITED = 4429;
+/**
+ * Autorização da sessão venceu (exp do token ou teto de 10 min). Também transitório: o cliente
+ * reconecta com token novo, e é aí que a API .NET reconfere o papel. Assim, uma revogação
+ * (ou rebaixamento de editor para leitor) vale em até 10 min mesmo com o WebSocket aberto.
+ */
+export const CLOSE_SESSION_EXPIRED = 4401;
+export const MAX_SESSION_MS = 10 * 60_000;
+
+/**
+ * Prazo da sessão em ms: o menor entre o exp do token (segundos, vindo do Worker em
+ * x-collab-exp) e agora + 10 min. Devolve null se o exp estiver ausente ou ilegível.
+ */
+export function sessionDeadline(expHeader: string | null, now: number = Date.now()): number | null {
+  const exp = Number(expHeader);
+  if (!expHeader || !Number.isFinite(exp) || exp <= 0) return null;
+  return Math.min(exp * 1000, now + MAX_SESSION_MS);
+}
 
 export function messageSize(message: string | ArrayBuffer | ArrayBufferView): number {
   if (typeof message === 'string') return new TextEncoder().encode(message).byteLength;

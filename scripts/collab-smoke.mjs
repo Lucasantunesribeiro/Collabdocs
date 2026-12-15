@@ -225,6 +225,12 @@ async function testLimits() {
   const status = await handshake(full, { token: await mint({ docId: full }) });
   check('51ª conexão na sala é recusada', status === 503, `status ${status}`);
   socks.forEach((s) => s.ws.close());
+
+  // Revogação com WebSocket aberto: a sessão só vale até o exp do token. Depois o servidor fecha
+  // com 4401 (transitório) e o cliente volta com token novo, quando a API reconfere o papel.
+  const shortRoom = randomUUID();
+  const short = await rawSocket(shortRoom, await mint({ docId: shortRoom, exp: Math.floor(Date.now() / 1000) + 4 }));
+  check('token vence com o WebSocket aberto => fecha com 4401', await waitFor(() => short.code === 4401, 10_000), `código ${short.code}`);
 }
 
 async function writePhase(room) {
