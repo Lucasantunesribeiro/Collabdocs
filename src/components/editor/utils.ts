@@ -94,7 +94,6 @@ export function validateLinkUrl(raw: string): UrlCheck {
   const value = (raw ?? '').trim()
   if (!value) return { ok: false, reason: 'empty' }
   if (value.length > MAX_URL) return { ok: false, reason: 'too_long' }
-  // eslint-disable-next-line no-control-regex
   if (/[\s\u0000-\u001f]/.test(value)) return { ok: false, reason: 'invalid' }
 
   let candidate = value

@@ -11,7 +11,6 @@ import {
   type MouseEvent,
 } from 'react'
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
-import type * as Y from 'yjs'
 import './editor.css'
 import { LinkDialog, ImageDialog } from './Dialogs'
 import { EditorSkeleton } from './EditorSkeleton'

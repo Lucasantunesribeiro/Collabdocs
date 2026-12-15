@@ -33,7 +33,7 @@ function healthCors(request: Request, env: Env): Record<string, string> {
   };
 }
 
-export default {
+const worker = {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     // Atenção: nunca registre url.search; ela carrega o token no upgrade.
@@ -94,4 +94,6 @@ export default {
 
     return routed ?? json({ error: 'Não encontrado', code: 'NAO_ENCONTRADO' }, 404);
   },
-};
+} satisfies ExportedHandler<Env>;
+
+export default worker;
