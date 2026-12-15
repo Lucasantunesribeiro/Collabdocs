@@ -1,102 +1,138 @@
-using CollabDocs.Application.Commands;
-using CollabDocs.Application.DTOs;
-using CollabDocs.Application.Queries;
-using CollabDocs.Domain.Enums;
+using CollabDocs.API.Auth;
+using CollabDocs.API.Http;
+using CollabDocs.Application.Collaboration;
+using CollabDocs.Application.Demo;
+using CollabDocs.Application.Documents;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CollabDocs.API.Controllers;
 
-/// <summary>
-/// CRUD de documentos. Toda decisão de acesso é feita no handler via
-/// IDocumentAuthorizationService; o mapeamento exceção => status HTTP fica em
-/// DocumentExceptionFilter (404 sem acesso, 403 operação negada, 409 conflito).
-/// </summary>
-[Authorize]
 [ApiController]
-[Route("api/documents")]
-public class DocumentsController(ISender sender) : ControllerBase
+[Authorize]
+public class DocumentsController(IMediator mediator) : ControllerBase
 {
-    private string UserId => User.FindFirst("sub")?.Value
-        ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
-        ?? throw new UnauthorizedAccessException("User ID not found in token");
-
-    private string UserEmail => User.FindFirst("email")?.Value
-        ?? User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value
-        ?? string.Empty;
-
-    private string UserName => User.FindFirst("name")?.Value
-        ?? User.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value
-        ?? "User";
-
-    [HttpGet]
-    [ProducesResponseType(typeof(List<DocumentDto>), 200)]
-    public async Task<IActionResult> GetDocuments(CancellationToken cancellationToken)
+    [HttpGet("/api/documents")]
+    public async Task<IActionResult> List([FromQuery] string? search, CancellationToken ct)
     {
-        var result = await sender.Send(new GetDocumentsQuery(UserId, UserEmail), cancellationToken);
-        return Ok(new { documents = result, count = result.Count });
+        var result = await mediator.Send(new ListDocumentsQuery(User.ToActor(), search), ct);
+        return Ok(new { documents = result.Documents, count = result.Count });
     }
 
-    [HttpGet("{id:guid}")]
-    [ProducesResponseType(typeof(DocumentDto), 200)]
-    [ProducesResponseType(404)]
-    public async Task<IActionResult> GetDocument(Guid id, CancellationToken cancellationToken)
+    [HttpPost("/api/documents")]
+    public async Task<IActionResult> Create([FromBody] CreateDocumentRequest body, CancellationToken ct)
     {
-        var result = await sender.Send(new GetDocumentByIdQuery(id, UserId, UserEmail), cancellationToken);
-        return Ok(new { document = result });
+        var key = Request.Headers["Idempotency-Key"].FirstOrDefault();
+        var doc = await mediator.Send(
+            new CreateDocumentCommand(User.ToActor(), body.Title, body.Content, body.Visibility, key), ct);
+        return Created($"/api/documents/{doc.Id}", new { document = doc });
     }
 
-    [HttpPost]
-    [ProducesResponseType(typeof(DocumentDto), 201)]
-    [ProducesResponseType(400)]
-    public async Task<IActionResult> CreateDocument([FromBody] CreateDocumentRequest request, CancellationToken cancellationToken)
+    [HttpGet("/api/documents/{id:guid}")]
+    public async Task<IActionResult> Get(Guid id, CancellationToken ct) =>
+        Ok(new { document = await mediator.Send(new GetDocumentQuery(User.ToActor(), id), ct) });
+
+    [HttpPut("/api/documents/{id:guid}")]
+    public async Task<IActionResult> Update(Guid id, [FromBody] UpdateDocumentRequest body, CancellationToken ct)
     {
-        // Privado por padrão: só vira público com visibility == "public" explícito.
-        var visibility = ParseVisibility(request.Visibility) ?? Visibility.Private;
-        var result = await sender.Send(
-            new CreateDocumentCommand(UserId, UserEmail, UserName, request.Title,
-                request.Content ?? $"# {request.Title}\n\nStart writing...", visibility),
-            cancellationToken);
-        return CreatedAtAction(nameof(GetDocument), new { id = result.Id }, new { document = result });
+        var doc = await mediator.Send(new UpdateDocumentCommand(
+            User.ToActor(), id, body.Title, body.Content, body.YjsState, body.ExpectedVersion, body.Snapshot), ct);
+        return Ok(new { document = doc });
     }
 
-    [HttpPut("{id:guid}")]
-    [ProducesResponseType(typeof(DocumentDto), 200)]
-    [ProducesResponseType(400)]
-    [ProducesResponseType(403)]
-    [ProducesResponseType(404)]
-    [ProducesResponseType(409)]
-    public async Task<IActionResult> UpdateDocument(Guid id, [FromBody] UpdateDocumentRequest request, CancellationToken cancellationToken)
+    [HttpDelete("/api/documents/{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {
-        Visibility? visibility = null;
-        if (request.Visibility is not null)
-        {
-            visibility = ParseVisibility(request.Visibility)
-                ?? throw new ArgumentException("visibility must be 'public' or 'private'");
-        }
-
-        var result = await sender.Send(
-            new UpdateDocumentCommand(id, UserId, request.Content, request.Title, request.ExpectedVersion,
-                UserEmail: UserEmail, Visibility: visibility),
-            cancellationToken);
-        return Ok(new { document = result });
-    }
-
-    [HttpDelete("{id:guid}")]
-    [ProducesResponseType(204)]
-    [ProducesResponseType(403)]
-    [ProducesResponseType(404)]
-    public async Task<IActionResult> DeleteDocument(Guid id, CancellationToken cancellationToken)
-    {
-        await sender.Send(new DeleteDocumentCommand(id, UserId, UserEmail: UserEmail), cancellationToken);
+        await mediator.Send(new DeleteDocumentCommand(User.ToActor(), id), ct);
         return NoContent();
     }
 
-    private static Visibility? ParseVisibility(string? raw) => raw?.Trim().ToLowerInvariant() switch
+    [HttpGet("/api/documents/{id:guid}/permission")]
+    public async Task<IActionResult> Permission(Guid id, CancellationToken ct)
     {
-        "public"  => Visibility.Public,
-        "private" => Visibility.Private,
-        _         => null,
-    };
+        var p = await mediator.Send(new GetPermissionQuery(User.ToActor(), id), ct);
+        return Ok(new { document_id = p.DocumentId, role = p.Role, title = p.Title });
+    }
+
+    // ── Versões ─────────────────────────────────────────────────────────────
+    [HttpGet("/api/documents/{id:guid}/versions")]
+    public async Task<IActionResult> Versions(Guid id, CancellationToken ct) =>
+        Ok(new { versions = await mediator.Send(new ListVersionsQuery(User.ToActor(), id), ct) });
+
+    [HttpGet("/api/documents/{id:guid}/versions/{versionId:guid}")]
+    public async Task<IActionResult> Version(Guid id, Guid versionId, CancellationToken ct) =>
+        Ok(new { version = await mediator.Send(new GetVersionQuery(User.ToActor(), id, versionId), ct) });
+
+    [HttpPost("/api/documents/{id:guid}/versions")]
+    public async Task<IActionResult> CreateVersion(Guid id, [FromBody] CreateVersionRequest? body, CancellationToken ct)
+    {
+        var v = await mediator.Send(new CreateVersionCommand(User.ToActor(), id, body?.Label), ct);
+        return Created($"/api/documents/{id}/versions/{v.Id}", new { version = v });
+    }
+
+    // ── Colaboradores ───────────────────────────────────────────────────────
+    [HttpGet("/api/documents/{id:guid}/collaborators")]
+    public async Task<IActionResult> Collaborators(Guid id, CancellationToken ct)
+    {
+        var r = await mediator.Send(new ListCollaboratorsQuery(User.ToActor(), id), ct);
+        return Ok(new { collaborators = r.Collaborators, total = r.Total });
+    }
+
+    [HttpPost("/api/documents/{id:guid}/collaborators")]
+    public async Task<IActionResult> AddCollaborator(Guid id, [FromBody] AddCollaboratorRequest body, CancellationToken ct)
+    {
+        var c = await mediator.Send(new AddCollaboratorCommand(User.ToActor(), id, body.Email, body.Role), ct);
+        return Created($"/api/documents/{id}/collaborators/{c.Id}", new { collaborator = c });
+    }
+
+    [HttpPatch("/api/documents/{id:guid}/collaborators/{collaboratorId:guid}")]
+    public async Task<IActionResult> UpdateCollaborator(
+        Guid id, Guid collaboratorId, [FromBody] UpdateCollaboratorRequest body, CancellationToken ct) =>
+        Ok(new { collaborator = await mediator.Send(new UpdateCollaboratorCommand(User.ToActor(), id, collaboratorId, body.Role), ct) });
+
+    [HttpDelete("/api/documents/{id:guid}/collaborators/{collaboratorId:guid}")]
+    public async Task<IActionResult> RemoveCollaborator(Guid id, Guid collaboratorId, CancellationToken ct)
+    {
+        await mediator.Send(new RemoveCollaboratorCommand(User.ToActor(), id, collaboratorId), ct);
+        return NoContent();
+    }
+
+    // ── Convites ────────────────────────────────────────────────────────────
+    [HttpPost("/api/documents/{id:guid}/invites")]
+    public async Task<IActionResult> CreateInvite(Guid id, [FromBody] CreateInviteRequest body, CancellationToken ct)
+    {
+        var invite = await mediator.Send(new CreateInviteCommand(User.ToActor(), id, body.Role, body.ExpiresInHours), ct);
+        return Created($"/api/documents/{id}/invites/{invite.Id}", new { invite });
+    }
+
+    [HttpGet("/api/documents/{id:guid}/invites")]
+    public async Task<IActionResult> Invites(Guid id, CancellationToken ct) =>
+        Ok(new { invites = await mediator.Send(new ListInvitesQuery(User.ToActor(), id), ct) });
+
+    [HttpDelete("/api/documents/{id:guid}/invites/{inviteId:guid}")]
+    public async Task<IActionResult> RevokeInvite(Guid id, Guid inviteId, CancellationToken ct)
+    {
+        await mediator.Send(new RevokeInviteCommand(User.ToActor(), id, inviteId), ct);
+        return NoContent();
+    }
+
+    [HttpGet("/api/invites/{token}")]
+    public async Task<IActionResult> PreviewInvite(string token, CancellationToken ct)
+    {
+        var p = await mediator.Send(new PreviewInviteQuery(User.ToActor(), token), ct);
+        return Ok(new { document_id = p.DocumentId, document_title = p.DocumentTitle, role = p.Role, owner_name = p.OwnerName, expires_at = p.ExpiresAt });
+    }
+
+    [HttpPost("/api/invites/{token}/accept")]
+    public async Task<IActionResult> AcceptInvite(string token, CancellationToken ct)
+    {
+        var r = await mediator.Send(new AcceptInviteCommand(User.ToActor(), token), ct);
+        return Ok(new { document_id = r.DocumentId, role = r.Role });
+    }
+
+    // ── Visitantes ──────────────────────────────────────────────────────────
+    [HttpPost("/api/demo/seed")]
+    public async Task<IActionResult> Seed(CancellationToken ct) =>
+        Ok(new { created = await mediator.Send(new SeedDemoCommand(User.ToActor()), ct) });
 }

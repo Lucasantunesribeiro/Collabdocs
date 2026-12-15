@@ -8,34 +8,62 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "typecheck:workers": "tsc --noEmit -p workers/tsconfig.json",
-    "lint": "next lint",
+    "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui"
   },
   "dependencies": {
+    "@tiptap/core": "^3.35.2",
+    "@tiptap/extension-collaboration": "^3.35.2",
+    "@tiptap/extension-collaboration-caret": "^3.35.2",
+    "@tiptap/extension-image": "^3.35.2",
+    "@tiptap/extension-table": "^3.35.2",
+    "@tiptap/extensions": "^3.35.2",
+    "@tiptap/pm": "^3.35.2",
+    "@tiptap/react": "^3.35.2",
+    "@tiptap/starter-kit": "^3.35.2",
+    "@tiptap/y-tiptap": "^3.3.2",
+    "jose": "^6.3.1",
     "lucide-react": "0.540.0",
     "next": "^15.5.29",
     "next-auth": "^4.24.15",
+    "next-themes": "^0.4.6",
+    "partyserver": "^0.5.10",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "turndown": "^7.2.5",
+    "turndown-plugin-gfm": "^1.0.2",
+    "y-partyserver": "^2.2.0",
+    "y-protocols": "^1.0.7",
+    "yjs": "^13.6.33"
   },
   "devDependencies": {
-    "@cloudflare/vitest-pool-workers": "^0.5.0",
+    "@axe-core/playwright": "^4.14.1",
     "@cloudflare/workers-types": "^4.20260317.1",
+    "@eslint/eslintrc": "^3.3.7",
     "@playwright/test": "^1.58.2",
-    "@types/node": "20.14.0",
-    "@types/react": "^19.3.0",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "autoprefixer": "10.4.19",
-    "eslint": "^8.57.0",
+    "@types/turndown": "^5.0.6",
+    "autoprefixer": "^10.7.1",
+    "eslint": "^9.39.5",
     "eslint-config-next": "^15.5.29",
-    "postcss": "8.4.38",
+    "postcss": "^8.5.35",
     "tailwindcss": "3.4.3",
-    "typescript": "5.4.5",
-    "vitest": "^1.6.1",
+    "typescript": "5.9",
+    "vitest": "^4.1.12",
     "wait-on": "^9.0.4",
-    "wrangler": "^4.32.0"
+    "wrangler": "^4.173.1"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "^8.5.23"
+    },
+    "minimatch@^3": {
+      "brace-expansion": "^1.1.21"
+    }
   }
 }

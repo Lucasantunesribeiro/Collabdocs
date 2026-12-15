@@ -1,14 +1,13 @@
 using CollabDocs.Domain.Entities;
-using CollabDocs.Domain.Enums;
 
 namespace CollabDocs.Domain.Interfaces;
 
 public interface ICollaboratorRepository
 {
     Task<IReadOnlyList<DocumentCollaborator>> GetByDocumentIdAsync(Guid documentId, CancellationToken cancellationToken = default);
-    Task AddAsync(DocumentCollaborator collaborator, CancellationToken cancellationToken = default);
-    Task UpdateAsync(DocumentCollaborator collaborator, CancellationToken cancellationToken = default);
-    Task RemoveAsync(Guid documentId, string userEmail, CancellationToken cancellationToken = default);
-    /// <summary>Stages removal of all collaborators for a document. SaveChanges must be called by the caller.</summary>
-    Task DeleteByDocumentIdAsync(Guid documentId, CancellationToken cancellationToken = default);
+    Task<DocumentCollaborator?> GetByIdAsync(Guid documentId, Guid collaboratorId, CancellationToken cancellationToken = default);
+    /// <summary>Linha do documento que corresponde ao usuário por UserId ou por e-mail normalizado.</summary>
+    Task<DocumentCollaborator?> FindAsync(Guid documentId, string? userId, string normalizedEmail, CancellationToken cancellationToken = default);
+    void Add(DocumentCollaborator collaborator);
+    void Remove(DocumentCollaborator collaborator);
 }

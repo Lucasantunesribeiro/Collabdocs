@@ -1,27 +1,20 @@
-'use client'
+import type { Metadata } from 'next'
+import { redirect } from 'next/navigation'
+import { getServerSession } from 'next-auth'
+import { authOptions } from '@/lib/auth'
+import SignInView from './SignInView'
 
-import { Suspense } from 'react'
-import { useSearchParams } from 'next/navigation'
-import { LoginPage } from '@/components/LoginPage'
+export const metadata: Metadata = { title: 'Entrar' }
 
-function SignInContent() {
-  const searchParams = useSearchParams()
-  const callbackUrl = searchParams.get('callbackUrl') || '/dashboard'
-  const error = searchParams.get('error') || undefined
+type Props = { searchParams: Promise<{ callbackUrl?: string; demo?: string }> }
 
-  return <LoginPage error={error} callbackUrl={callbackUrl} />
-}
+// Só aceita caminho interno como destino (evita redirecionamento aberto).
+const safeCallback = (url?: string) => (url && url.startsWith('/') && !url.startsWith('//') ? url : '/dashboard')
 
-export default function SignIn() {
-  return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-surface flex items-center justify-center">
-          <div className="w-8 h-8 rounded-full border-2 border-primary border-t-transparent animate-spin" />
-        </div>
-      }
-    >
-      <SignInContent />
-    </Suspense>
-  )
+export default async function SignInPage({ searchParams }: Props) {
+  const { callbackUrl, demo } = await searchParams
+  const target = safeCallback(callbackUrl)
+  const session = await getServerSession(authOptions)
+  if (session) redirect(target)
+  return <SignInView callbackUrl={target} autoGuest={demo === '1'} />
 }

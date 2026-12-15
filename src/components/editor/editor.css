@@ -1,0 +1,154 @@
+/*
+ * Estilos do conteúdo do editor. Usam as variáveis globais --background/--foreground
+ * quando existem; senão caem em valores locais. Tema escuro via classe `.dark`
+ * (Tailwind darkMode: 'class').
+ */
+.cd-editor {
+  --cd-bg: var(--background, #ffffff);
+  --cd-fg: var(--foreground, #0f172a);
+  --cd-muted: #475569;
+  --cd-border: #cbd5e1;
+  --cd-subtle: #f1f5f9;
+  --cd-link: #1d4ed8;
+  --cd-code-bg: #eef2f7;
+  --cd-selection: rgba(29, 78, 216, 0.25);
+}
+.dark .cd-editor {
+  --cd-bg: var(--background, #0b1020);
+  --cd-fg: var(--foreground, #e6e8ee);
+  --cd-muted: #a3adc2;
+  --cd-border: #334155;
+  --cd-subtle: #1e293b;
+  --cd-link: #93c5fd;
+  --cd-code-bg: #1e293b;
+  --cd-selection: rgba(147, 197, 253, 0.3);
+}
+
+.cd-editor {
+  background: var(--cd-bg);
+  color: var(--cd-fg);
+}
+
+.cd-content {
+  min-height: 50vh;
+  padding: 1rem;
+  outline: none;
+  font-size: 1.0625rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 768px) {
+  .cd-content {
+    padding: 2rem 3rem;
+  }
+}
+
+.cd-content > * + * { margin-top: 0.75em; }
+.cd-content h1 { font-size: 2rem; line-height: 1.25; font-weight: 700; margin-top: 1.4em; }
+.cd-content h2 { font-size: 1.5rem; line-height: 1.3; font-weight: 700; margin-top: 1.3em; }
+.cd-content h3 { font-size: 1.25rem; line-height: 1.35; font-weight: 600; margin-top: 1.2em; }
+.cd-content a { color: var(--cd-link); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.cd-content ul, .cd-content ol { padding-left: 1.5rem; }
+.cd-content ul { list-style: disc; }
+.cd-content ol { list-style: decimal; }
+.cd-content li > p { margin: 0; }
+.cd-content li + li { margin-top: 0.25em; }
+.cd-content blockquote {
+  border-left: 4px solid var(--cd-border);
+  padding: 0.1rem 1rem;
+  color: var(--cd-muted);
+}
+.cd-content code {
+  background: var(--cd-code-bg);
+  border-radius: 0.25rem;
+  padding: 0.1em 0.35em;
+  font: 0.9em ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+.cd-content pre {
+  background: var(--cd-code-bg);
+  border: 1px solid var(--cd-border);
+  border-radius: 0.5rem;
+  padding: 0.85rem 1rem;
+  overflow-x: auto;
+  font: 0.9rem/1.55 ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+.cd-content pre code { background: none; padding: 0; font: inherit; }
+.cd-content hr { border: 0; border-top: 1px solid var(--cd-border); margin: 1.5rem 0; }
+.cd-content img { max-width: 100%; height: auto; border-radius: 0.375rem; }
+.cd-content img.ProseMirror-selectednode { outline: 3px solid var(--cd-link); }
+.cd-content ::selection { background: var(--cd-selection); }
+
+/* Placeholder */
+.cd-content p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: var(--cd-muted);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+
+/* Tarefas */
+.cd-content ul[data-type='taskList'] { list-style: none; padding-left: 0.25rem; }
+.cd-content ul[data-type='taskList'] li { display: flex; align-items: flex-start; gap: 0.5rem; }
+.cd-content ul[data-type='taskList'] li > label { flex: none; margin-top: 0.4rem; user-select: none; }
+.cd-content ul[data-type='taskList'] li > label input { width: 1.1rem; height: 1.1rem; accent-color: var(--cd-link); cursor: pointer; }
+.cd-content ul[data-type='taskList'] li > div { flex: 1; min-width: 0; }
+.cd-content ul[data-type='taskList'] li[data-checked='true'] > div { color: var(--cd-muted); text-decoration: line-through; }
+
+/* Tabelas: o wrapper rola na horizontal no celular */
+.cd-content .tableWrapper { overflow-x: auto; max-width: 100%; margin: 1rem 0; }
+.cd-content table { border-collapse: collapse; min-width: 100%; table-layout: fixed; }
+.cd-content th, .cd-content td {
+  border: 1px solid var(--cd-border);
+  padding: 0.4rem 0.6rem;
+  min-width: 7rem;
+  vertical-align: top;
+  position: relative;
+  text-align: left;
+}
+.cd-content th { background: var(--cd-subtle); font-weight: 600; }
+.cd-content td > p, .cd-content th > p { margin: 0; }
+.cd-content .selectedCell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--cd-selection);
+  pointer-events: none;
+}
+
+/* Cursores e seleções remotos */
+.cd-caret {
+  position: relative;
+  margin-left: -1px;
+  margin-right: -1px;
+  border-left: 2px solid var(--cd-caret-color, #475569);
+  word-break: normal;
+  pointer-events: none;
+}
+.cd-caret-label {
+  position: absolute;
+  top: -1.45em;
+  left: -2px;
+  z-index: 20;
+  padding: 0.05rem 0.4rem;
+  border-radius: 0.25rem 0.25rem 0.25rem 0;
+  background: var(--cd-caret-color, #475569);
+  color: #fff;
+  font: 600 0.72rem/1.3 system-ui, sans-serif;
+  white-space: nowrap;
+  user-select: none;
+}
+.cd-selection {
+  background: color-mix(in srgb, var(--cd-caret-color, #475569) 28%, transparent);
+}
+
+/* Toolbar rolável no celular */
+.cd-toolbar { scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cd-editor * { scroll-behavior: auto !important; }
+}
+
+@media print {
+  .cd-toolbar, .cd-statusbar { display: none !important; }
+}

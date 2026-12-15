@@ -9,7 +9,6 @@ export interface LogEntry {
 }
 
 function emit(entry: LogEntry): void {
-  // eslint-disable-next-line no-console
   console.log(JSON.stringify(entry));
 }
 

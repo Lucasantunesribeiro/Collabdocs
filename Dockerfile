@@ -1,20 +1,15 @@
-# Frontend Next.js (output: 'standalone')
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 WORKDIR /app
-COPY package.json package-lock.json .npmrc ./
-# "npm ci" pode terminar com código 0 sem instalar nada ("Exit handler never called"):
-# a verificação falha o build cedo em vez de "next: not found" mais adiante.
-RUN npm ci --legacy-peer-deps && test -x node_modules/.bin/next
+COPY package*.json .npmrc ./
+RUN npm ci
 COPY . .
-# Variáveis NEXT_PUBLIC_* são embutidas no bundle em tempo de build.
-ARG NEXT_PUBLIC_API_URL=http://localhost:8787/api
-ARG NEXT_PUBLIC_WS_URL=ws://localhost:8787
-ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
-    NEXT_PUBLIC_WS_URL=$NEXT_PUBLIC_WS_URL \
+# Variável pública: vai embutida no JavaScript do navegador e na CSP, por isso entra no build.
+ARG NEXT_PUBLIC_COLLAB_URL=http://localhost:8787
+ENV NEXT_PUBLIC_COLLAB_URL=$NEXT_PUBLIC_COLLAB_URL \
     NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
-FROM node:20-alpine AS runner
+FROM node:22-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \

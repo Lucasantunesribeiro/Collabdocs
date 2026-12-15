@@ -1,6 +1,6 @@
 # 0001 — Política de autorização por documento centralizada
 
-- Status: aceito
+- Status: aceito; implementação atualizada pela modernização de 2026-12 (ver nota no fim)
 - Data: 2026-11-03
 
 ## Contexto
@@ -29,3 +29,7 @@ As checagens de acesso estavam espalhadas pelos handlers .NET (`OwnerId != userI
 - Uma regra nova (ex.: "editor pode convidar viewer") muda em um ponto e quebra a matriz de testes (`DocumentAuthorizationMatrixTests`, `tests/unit/authorization.test.ts`) se divergir.
 - Os dois runtimes duplicam a tabela. A divergência é evitada por testes espelhados, não por código compartilhado.
 - O cliente não distingue "não existe" de "sem acesso". Isso é intencional.
+
+## Nota de 2026-12
+
+A regra continua valendo, com outros nomes. No .NET, a matriz papel x ação mora em `DocumentAccessService` (`dotnet/src/CollabDocs.Application/Documents/`), e a conversão de exceção em status HTTP fica no `GlobalExceptionHandler`, que substitui o `DocumentExceptionFilter`. Os testes estão em `AuthorizationMatrixTests`. O Worker não tem mais tabela espelhada (`workers/domain/authorization.ts` saiu): ele recebe o papel já decidido pela API dentro de um token assinado (ver [ADR 0005](0005-colaboracao-crdt-yjs.md)).

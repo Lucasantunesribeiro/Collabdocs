@@ -1,107 +1,107 @@
-import type { Document } from '@/types/shared'
+'use client'
 
-interface DocumentCardProps {
-  document: Document
-  onOpen: () => void
-  onEdit: () => void
-  onDelete: (id: string) => void
+import Link from 'next/link'
+import { useRef, useState } from 'react'
+import { Check, Loader2, Pencil, Trash2, Users, X } from 'lucide-react'
+import RoleBadge from '@/components/RoleBadge'
+import { useT } from '@/i18n/provider'
+import { formatRelative } from '@/lib/format'
+import type { DocumentSummary } from '@/types/api'
+
+interface Props {
+  doc: DocumentSummary
+  onRename: (id: string, title: string) => Promise<void>
+  onDelete: (doc: DocumentSummary) => void
 }
 
-export default function DocumentCard({ document, onOpen, onEdit, onDelete }: DocumentCardProps) {
-  const isPublic = document.visibility === 'public'
-  const accentColor = isPublic ? '#335cff' : '#cbc2ff'
+export default function DocumentCard({ doc, onRename, onDelete }: Props) {
+  const { t, lang } = useT()
+  const [editing, setEditing] = useState(false)
+  const [value, setValue] = useState(doc.title)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const renameBtn = useRef<HTMLButtonElement>(null)
 
-  const formatDate = (dateStr: string) => {
+  const canRename = doc.role !== 'viewer'
+  const canDelete = doc.role === 'owner'
+
+  async function commit() {
+    const title = value.trim()
+    if (!title || title === doc.title) {
+      setEditing(false)
+      setValue(doc.title)
+      return
+    }
+    setSaving(true)
+    setError(null)
     try {
-      return new Date(dateStr).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', year: 'numeric' })
-    } catch {
-      return '—'
+      await onRename(doc.id, title)
+      setEditing(false)
+      requestAnimationFrame(() => renameBtn.current?.focus())
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t('rename.failed'))
+    } finally {
+      setSaving(false)
     }
   }
 
   return (
-    <div className="glass rounded-2xl overflow-hidden hover:border-outline transition-all group flex flex-col">
-      {/* Accent bar */}
-      <div className="h-1 w-full" style={{ background: `linear-gradient(90deg, ${accentColor}, transparent)` }} />
-
-      <div className="p-5 flex flex-col flex-1">
-        {/* Header */}
-        <div className="flex items-start justify-between gap-2 mb-3">
-          <h3 className="font-display font-semibold text-base text-on-surface leading-snug line-clamp-2 break-words min-w-0">
-            {document.title}
+    <li className="card flex animate-rise flex-col gap-3 p-4 transition-shadow hover:shadow-md">
+      <div className="flex items-start justify-between gap-2">
+        {editing ? (
+          <form className="flex min-w-0 flex-1 items-center gap-1" onSubmit={(e) => { e.preventDefault(); void commit() }}>
+            <input
+              autoFocus
+              className="input !min-h-[44px]"
+              aria-label={t('rename.label', { title: doc.title })}
+              value={value}
+              maxLength={200}
+              disabled={saving}
+              onChange={(e) => setValue(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Escape') { setEditing(false); setValue(doc.title) } }}
+            />
+            <button type="submit" className="btn-icon" disabled={saving} aria-label={t('common.save')}>
+              {saving ? <Loader2 size={18} className="animate-spin" aria-hidden /> : <Check size={18} aria-hidden />}
+            </button>
+            <button type="button" className="btn-icon" disabled={saving} aria-label={t('common.cancel')} onClick={() => { setEditing(false); setValue(doc.title); setError(null) }}>
+              <X size={18} aria-hidden />
+            </button>
+          </form>
+        ) : (
+          <h3 className="min-w-0 flex-1 text-lg font-semibold leading-snug">
+            <Link href={`/document/${doc.id}`} className="block min-h-[44px] break-words py-2 hover:text-accent" aria-label={t('dash.open', { title: doc.title })}>
+              {doc.title}
+            </Link>
           </h3>
-          <span className={`flex-shrink-0 text-xs font-medium px-2 py-0.5 rounded-full ${
-            isPublic
-              ? 'bg-primary-container text-secondary'
-              : 'bg-surface-highest text-on-surface-variant'
-          }`}>
-            {isPublic ? 'Público' : 'Privado'}
-          </span>
-        </div>
-
-        {/* Content preview */}
-        {document.content && (
-          <p className="text-sm text-on-surface-variant line-clamp-2 mb-4 leading-relaxed">
-            {document.content.replace(/^#+\s*/gm, '').trim()}
-          </p>
         )}
-
-        {/* Dates */}
-        <div className="flex items-center gap-3 text-xs text-on-surface-variant mb-4">
-          <span className="flex items-center gap-1">
-            <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '14px' }}>calendar_today</span>
-            {formatDate(document.created_at)}
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '14px' }}>update</span>
-            {formatDate(document.updated_at)}
-          </span>
-        </div>
-
-        {/* Owner */}
-        <div className="flex items-center gap-2 mb-5">
-          <div className="w-6 h-6 rounded-full bg-primary-container flex items-center justify-center flex-shrink-0">
-            {document.owner_avatar_url ? (
-              <img src={document.owner_avatar_url} alt="" className="w-6 h-6 rounded-full" />
-            ) : (
-              <span className="text-xs font-semibold text-secondary">
-                {document.owner_name?.charAt(0)?.toUpperCase() || '?'}
-              </span>
+        {!editing && (
+          <div className="-mr-2 -mt-1 flex shrink-0">
+            {canRename && (
+              <button ref={renameBtn} type="button" className="btn-icon" aria-label={`${t('common.rename')}: ${doc.title}`} onClick={() => { setValue(doc.title); setEditing(true) }}>
+                <Pencil size={18} aria-hidden />
+              </button>
+            )}
+            {canDelete && (
+              <button type="button" className="btn-icon hover:!text-danger" aria-label={`${t('common.delete')}: ${doc.title}`} onClick={() => onDelete(doc)}>
+                <Trash2 size={18} aria-hidden />
+              </button>
             )}
           </div>
-          <span className="text-xs text-on-surface-variant truncate">
-            {document.is_owner ? 'Você' : (document.owner_name || 'Desconhecido')}
-          </span>
-        </div>
-
-        {/* Actions */}
-        <div className="flex gap-2 mt-auto">
-          <button
-            onClick={onOpen}
-            className="btn-primary text-xs px-3 py-1.5 flex items-center gap-1.5"
-          >
-            <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '14px' }}>open_in_new</span>
-            Abrir
-          </button>
-          <button
-            onClick={onEdit}
-            className="text-xs px-3 py-1.5 rounded-xl border border-outline text-on-surface-variant hover:bg-surface-high hover:text-on-surface transition-colors flex items-center gap-1.5"
-          >
-            <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '14px' }}>edit</span>
-            Editar
-          </button>
-          {document.is_owner && (
-            <button
-              onClick={() => onDelete(document.id)}
-              className="ml-auto text-xs p-2 rounded-xl text-error hover:bg-error-container transition-colors"
-              title="Excluir"
-              aria-label={`Excluir documento ${document.title}`}
-            >
-              <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '14px' }}>delete</span>
-            </button>
-          )}
-        </div>
+        )}
       </div>
-    </div>
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+      {doc.excerpt && <p className="line-clamp-2 break-words text-sm text-muted">{doc.excerpt}</p>}
+      <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted">
+        <RoleBadge role={doc.role} />
+        <span>{t('dash.updated', { when: formatRelative(doc.updated_at, lang) })}</span>
+        {doc.role !== 'owner' && doc.owner_name && <span>{t('dash.by', { name: doc.owner_name })}</span>}
+        {doc.collaborator_count > 0 && (
+          <span className="inline-flex items-center gap-1">
+            <Users size={13} aria-hidden />
+            {doc.collaborator_count === 1 ? t('dash.collabs1') : t('dash.collabs', { n: doc.collaborator_count })}
+          </span>
+        )}
+      </div>
+    </li>
   )
 }

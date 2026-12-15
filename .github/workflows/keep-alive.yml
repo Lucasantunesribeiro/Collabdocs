@@ -1,0 +1,27 @@
+name: keep-alive
+
+# Evita cold start nos planos gratuitos: faz uma requisição a cada 10 minutos.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping API
+        env:
+          API_HEALTH_URL: ${{ vars.API_HEALTH_URL }}
+        run: |
+          if [ -z "$API_HEALTH_URL" ]; then
+            echo "::warning::Variável de repositório API_HEALTH_URL não definida; ping da API ignorado."
+          else
+            curl -fsS --max-time 90 --retry 2 "$API_HEALTH_URL"
+          fi
+      - name: Ping frontend
+        run: curl -fsS --max-time 90 --retry 2 https://collabdocs-app.vercel.app/

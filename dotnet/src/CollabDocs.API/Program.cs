@@ -1,7 +1,11 @@
-using System.Text;
-using CollabDocs.API.Filters;
-using CollabDocs.Application.Authorization;
-using CollabDocs.Application.Handlers;
+using System.Globalization;
+using System.Text.Json;
+using System.Threading.RateLimiting;
+using CollabDocs.API.Auth;
+using CollabDocs.API.Http;
+using CollabDocs.API.Middleware;
+using CollabDocs.Application.Content;
+using CollabDocs.Application.Documents;
 using CollabDocs.Application.Interfaces;
 using CollabDocs.Domain.Interfaces;
 using CollabDocs.Infrastructure.Cache;
@@ -11,51 +15,57 @@ using CollabDocs.Infrastructure.Outbox;
 using CollabDocs.Infrastructure.Repositories;
 using CollabDocs.Infrastructure.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
-using OpenTelemetry.Metrics;
 using StackExchange.Redis;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Database
-// Aceita formato Npgsql ou URI postgresql:// (Neon/Supabase/Render).
-var defaultConnection = PostgresConnectionString.Normalize(
-    builder.Configuration.GetConnectionString("Default")
-        ?? throw new InvalidOperationException("Connection string 'Default' is required"));
-builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(defaultConnection));
+// ── Segredo JWT: sem ele válido a API não sobe ────────────────────────────────
+var jwtSecret = JwtSettings.RequireSecret(builder.Configuration);
 
-// Repositories
+builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 5 * 1024 * 1024);
+
+// ── Banco (Neon): reconexão automática em falhas transitórias ────────────────
+// Neon e Render mostram a string como URI (postgresql://...); o Npgsql só entende "Host=...;".
+var connectionString = PostgresConnectionString.Normalize(builder.Configuration.GetConnectionString("Default")
+    ?? throw new InvalidOperationException("ConnectionStrings:Default não configurada."));
+builder.Services.AddDbContext<AppDbContext>(options =>
+    options.UseNpgsql(connectionString, npgsql =>
+        npgsql.EnableRetryOnFailure(maxRetryCount: 4, maxRetryDelay: TimeSpan.FromSeconds(8), errorCodesToAdd: null)));
+
+// ── Repositórios e serviços ──────────────────────────────────────────────────
 builder.Services.AddScoped<IDocumentRepository, DocumentRepository>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<ICollaboratorRepository, CollaboratorRepository>();
+builder.Services.AddScoped<IDocumentVersionRepository, DocumentVersionRepository>();
+builder.Services.AddScoped<IInviteRepository, InviteRepository>();
+builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 builder.Services.AddScoped<IAuditService, AuditService>();
 builder.Services.AddScoped<IOutboxRepository, OutboxRepository>();
+builder.Services.AddSingleton<IContentSanitizer, HtmlContentSanitizer>();
+builder.Services.AddScoped<DocumentAccessService>();
+builder.Services.AddMemoryCache();
 
-// Política central de autorização por documento (owner/editor/viewer/leitor público)
-builder.Services.AddScoped<IDocumentAuthorizationService, DocumentAuthorizationService>();
+builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(DocumentAccessService).Assembly));
 
-// MediatR
-builder.Services.AddMediatR(cfg =>
-    cfg.RegisterServicesFromAssembly(typeof(CreateDocumentHandler).Assembly));
-
-// RabbitMQ — Outbox Publisher + Event Consumer
-// Only registered when RabbitMQ:Host is configured (omit to run without RabbitMQ;
-// outbox messages stay in DB and are retried when messaging is re-enabled).
-builder.Services.Configure<RabbitMQSettings>(
-    builder.Configuration.GetSection("RabbitMQ"));
-var rabbitMqHost = builder.Configuration["RabbitMQ:Host"];
-if (!string.IsNullOrEmpty(rabbitMqHost))
+// RabbitMQ só entra quando RabbitMQ:Host existe (no Render grátis fica de fora)
+builder.Services.Configure<RabbitMQSettings>(builder.Configuration.GetSection("RabbitMQ"));
+if (!string.IsNullOrEmpty(builder.Configuration["RabbitMQ:Host"]))
 {
     builder.Services.AddHostedService<OutboxPublisherService>();
     builder.Services.AddHostedService<DocumentEventConsumer>();
 }
 
-// Redis cache — degrades gracefully to NullDocumentCacheService when Redis is unavailable
+// Redis opcional: sem ele cai no cache nulo
 var redisConnectionString = builder.Configuration.GetConnectionString("Redis");
+var redisRegistered = false;
 if (!string.IsNullOrEmpty(redisConnectionString))
 {
     try
@@ -63,88 +73,115 @@ if (!string.IsNullOrEmpty(redisConnectionString))
         var redisConn = ConnectionMultiplexer.Connect(redisConnectionString);
         builder.Services.AddSingleton<IConnectionMultiplexer>(redisConn);
         builder.Services.AddScoped<IDocumentCacheService, DocumentCacheService>();
+        redisRegistered = true;
     }
-    catch (Exception ex)
+    catch (RedisException ex)
     {
-        builder.Services.AddScoped<IDocumentCacheService, NullDocumentCacheService>();
-        Console.WriteLine($"[WARN] Redis unavailable — using NullDocumentCacheService: {ex.Message}");
+        Console.Error.WriteLine($"[WARN] Redis indisponível, usando cache nulo: {ex.GetType().Name}");
     }
 }
-else
-{
-    builder.Services.AddScoped<IDocumentCacheService, NullDocumentCacheService>();
-}
+if (!redisRegistered) builder.Services.AddScoped<IDocumentCacheService, NullDocumentCacheService>();
 
-// JWT Authentication
-var jwtSecret = builder.Configuration["Jwt:Secret"]
-    ?? throw new InvalidOperationException("Jwt:Secret is required");
-
+// ── Autenticação ─────────────────────────────────────────────────────────────
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
-        options.TokenValidationParameters = new TokenValidationParameters
+        options.MapInboundClaims = false; // mantém "sub", "email", "name" como vieram
+        options.TokenValidationParameters = JwtSettings.Parameters(jwtSecret);
+        options.Events = new JwtBearerEvents
         {
-            ValidateIssuerSigningKey = true,
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret)),
-            // Mesmo contrato do Worker: somente HS256 e "exp" obrigatório.
-            ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
-            RequireExpirationTime = true,
-            ValidateLifetime = true,
-            RequireSignedTokens = true,
-            ValidateIssuer = false,
-            ValidateAudience = false,
-            ClockSkew = TimeSpan.FromMinutes(5)
+            OnChallenge = async ctx =>
+            {
+                ctx.HandleResponse();
+                ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                await ctx.Response.WriteAsJsonAsync(new ApiError("Autenticação necessária ou token inválido.", "NAO_AUTENTICADO"));
+            },
+            OnForbidden = async ctx =>
+            {
+                ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await ctx.Response.WriteAsJsonAsync(new ApiError("Você não tem permissão para esta ação.", "SEM_PERMISSAO"));
+            }
         };
     });
-
 builder.Services.AddAuthorization();
-builder.Services.AddControllers(o => o.Filters.Add<DocumentExceptionFilter>())
+
+// ── JSON: saída snake_case, entrada tolerante ────────────────────────────────
+builder.Services.AddControllers()
     .AddJsonOptions(o =>
     {
-        // CamelCase for input binding (JS sends expectedVersion, not expected_version)
-        // Snake_case output is handled via [JsonPropertyName] on DocumentDto
-        o.JsonSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
+        o.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower;
         o.JsonSerializerOptions.PropertyNameCaseInsensitive = true;
+    })
+    .ConfigureApiBehaviorOptions(o =>
+    {
+        o.InvalidModelStateResponseFactory = _ =>
+            new BadRequestObjectResult(new ApiError("Requisição inválida.", "REQUISICAO_INVALIDA"));
     });
+builder.Services.ConfigureHttpJsonOptions(o =>
+{
+    o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower;
+    o.SerializerOptions.PropertyNameCaseInsensitive = true;
+});
 
-// OpenTelemetry — reads standard OTEL env vars (OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_EXPORTER_OTLP_HEADERS)
-// Compatible with Honeycomb.io and any OTLP-compatible backend
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+builder.Services.AddProblemDetails();
+
+// ── Rate limit: por sub (anônimo por IP), janela fixa de 1 minuto ────────────
+var generalLimit = builder.Configuration.GetValue("RateLimit:GeneralPerMinute", 120);
+var writeLimit = builder.Configuration.GetValue("RateLimit:WritesPerMinute", 30);
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.GlobalLimiter = PartitionedRateLimiter.CreateChained(
+        PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
+            IsHealth(ctx)
+                ? RateLimitPartition.GetNoLimiter("health")
+                : RateLimitPartition.GetFixedWindowLimiter($"general:{PartitionKey(ctx)}", _ => FixedMinute(generalLimit))),
+        PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
+            IsHealth(ctx) || !IsWrite(ctx.Request.Method)
+                ? RateLimitPartition.GetNoLimiter("not-write")
+                : RateLimitPartition.GetFixedWindowLimiter($"write:{PartitionKey(ctx)}", _ => FixedMinute(writeLimit))));
+    options.OnRejected = async (ctx, ct) =>
+    {
+        ctx.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        var retryAfter = ctx.Lease.TryGetMetadata(MetadataName.RetryAfter, out var ra) ? (int)Math.Ceiling(ra.TotalSeconds) : 60;
+        ctx.HttpContext.Response.Headers.RetryAfter = retryAfter.ToString(CultureInfo.InvariantCulture);
+        await ctx.HttpContext.Response.WriteAsJsonAsync(
+            new ApiError("Muitas requisições. Aguarde um instante e tente de novo.", "LIMITE_EXCEDIDO"), ct);
+    };
+});
+
+// ── Atrás do proxy do Render, o IP real vem em X-Forwarded-For ───────────────
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    o.KnownNetworks.Clear();
+    o.KnownProxies.Clear();
+});
+
+// ── OpenTelemetry ────────────────────────────────────────────────────────────
 var otlpEndpoint = builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"];
-
 builder.Services.AddOpenTelemetry()
-    .ConfigureResource(resource => resource
-        .AddService(
-            serviceName: builder.Configuration["OTEL_SERVICE_NAME"] ?? "collabdocs-api",
-            serviceVersion: "2.0.0"))
+    .ConfigureResource(r => r.AddService(builder.Configuration["OTEL_SERVICE_NAME"] ?? "collabdocs-api", serviceVersion: "3.0.0"))
     .WithTracing(tracing =>
     {
         tracing
             .AddAspNetCoreInstrumentation(opts =>
             {
                 opts.RecordException = true;
-                opts.Filter = ctx => ctx.Request.Path != "/health";
+                opts.Filter = ctx => !ctx.Request.Path.StartsWithSegments("/health") && !ctx.Request.Path.StartsWithSegments("/api/health");
             })
             .AddHttpClientInstrumentation()
             .AddSource("CollabDocs.*");
-
-        if (!string.IsNullOrEmpty(otlpEndpoint))
-        {
-            tracing.AddOtlpExporter();
-        }
+        if (!string.IsNullOrEmpty(otlpEndpoint)) tracing.AddOtlpExporter();
     })
     .WithMetrics(metrics =>
     {
-        metrics
-            .AddAspNetCoreInstrumentation()
-            .AddHttpClientInstrumentation();
-
-        if (!string.IsNullOrEmpty(otlpEndpoint))
-        {
-            metrics.AddOtlpExporter();
-        }
+        metrics.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation();
+        if (!string.IsNullOrEmpty(otlpEndpoint)) metrics.AddOtlpExporter();
     });
 
-// Swagger
+// ── Swagger ──────────────────────────────────────────────────────────────────
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
@@ -152,7 +189,7 @@ builder.Services.AddSwaggerGen(c =>
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
         In = ParameterLocation.Header,
-        Description = "Enter JWT token",
+        Description = "Token de API assinado pelo frontend",
         Name = "Authorization",
         Type = SecuritySchemeType.Http,
         BearerFormat = "JWT",
@@ -167,23 +204,19 @@ builder.Services.AddSwaggerGen(c =>
     });
 });
 
-// CORS
+// ── CORS ─────────────────────────────────────────────────────────────────────
 builder.Services.AddCors(options =>
     options.AddDefaultPolicy(policy =>
-        policy.WithOrigins(
-            builder.Configuration.GetSection("AllowedOrigins").Get<string[]>()
-            ?? ["http://localhost:3000"])
-        .AllowAnyHeader()
-        .AllowAnyMethod()));
+        policy.WithOrigins(builder.Configuration.GetSection("AllowedOrigins").Get<string[]>() ?? ["http://localhost:3000"])
+            .AllowAnyHeader()
+            .AllowAnyMethod()));
 
 var app = builder.Build();
 
-// Apply migrations on startup
-using (var scope = app.Services.CreateScope())
-{
-    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    db.Database.Migrate();
-}
+await MigrateWithRetryAsync(app);
+
+app.UseForwardedHeaders();
+app.UseExceptionHandler();
 
 if (app.Environment.IsDevelopment())
 {
@@ -193,9 +226,66 @@ if (app.Environment.IsDevelopment())
 
 app.UseCors();
 app.UseAuthentication();
+app.UseRateLimiter(); // depois da autenticação para particionar por sub
 app.UseAuthorization();
+app.UseMiddleware<IdentitySyncMiddleware>();
 app.MapControllers();
 
 app.Run();
 
-public partial class Program { } // for testing
+// ── helpers ──────────────────────────────────────────────────────────────────
+static bool IsHealth(HttpContext ctx) =>
+    ctx.Request.Path.StartsWithSegments("/health") || ctx.Request.Path.StartsWithSegments("/api/health");
+
+static bool IsWrite(string method) =>
+    HttpMethods.IsPost(method) || HttpMethods.IsPut(method) || HttpMethods.IsPatch(method) || HttpMethods.IsDelete(method);
+
+static string PartitionKey(HttpContext ctx) =>
+    ctx.User.FindFirst("sub")?.Value is { Length: > 0 } sub
+        ? $"sub:{sub}"
+        : $"ip:{ctx.Connection.RemoteIpAddress}";
+
+static FixedWindowRateLimiterOptions FixedMinute(int limit) => new()
+{
+    PermitLimit = limit,
+    Window = TimeSpan.FromMinutes(1),
+    QueueLimit = 0,
+    AutoReplenishment = true
+};
+
+/// <summary>
+/// Aplica as migrations na subida. Com o Neon dormindo a primeira conexão pode falhar:
+/// tenta de novo com espera crescente e, se não der, segue de pé (liveness continua respondendo)
+/// em vez de entrar em loop de reinício.
+/// </summary>
+static async Task MigrateWithRetryAsync(WebApplication app)
+{
+    var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Startup");
+    const int maxAttempts = 6;
+
+    for (var attempt = 1; attempt <= maxAttempts; attempt++)
+    {
+        try
+        {
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            logger.LogInformation("Aplicando migrations (tentativa {Attempt}/{Max})", attempt, maxAttempts);
+            await db.Database.MigrateAsync();
+            logger.LogInformation("Migrations em dia");
+            return;
+        }
+        catch (Exception ex) when (attempt < maxAttempts)
+        {
+            var delay = TimeSpan.FromSeconds(Math.Pow(2, attempt)); // 2, 4, 8, 16, 32
+            logger.LogWarning(ex, "Banco indisponível (talvez acordando). Nova tentativa em {Delay}s", delay.TotalSeconds);
+            await Task.Delay(delay);
+        }
+        catch (Exception ex)
+        {
+            logger.LogCritical(ex, "Migrations falharam após {Max} tentativas. A API segue no ar, mas as rotas com banco vão falhar até o banco responder", maxAttempts);
+        }
+    }
+}
+
+
+public partial class Program { } // para os testes de integração
