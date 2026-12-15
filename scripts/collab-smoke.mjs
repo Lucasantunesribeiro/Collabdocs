@@ -152,6 +152,10 @@ async function testAuth(room, otherRoom) {
   check('sem Origin (cliente não-navegador) => 101', (await handshake(room, { token: good })) === 101);
   const health = await fetch(`http://${HOST}/api/health`);
   check('GET /api/health => {status:"healthy"}', health.status === 200 && (await health.json()).status === 'healthy');
+  // Rotas de depuração antigas (uma delas limpava o banco sem login) não podem voltar.
+  const debug = await fetch(`http://${HOST}/api/debug`);
+  const clean = await fetch(`http://${HOST}/api/debug/clean-database-public`, { method: 'POST' });
+  check('rotas de depuração removidas => 404', debug.status === 404 && clean.status === 404, `status ${debug.status}/${clean.status}`);
 }
 
 async function testConvergence(room) {
@@ -209,8 +213,11 @@ async function testLimits() {
   check('mensagem > 1 MB => fecha com 1008', await waitFor(() => big.code === 1008, 5_000), `código ${big.code}`);
 
   const flood = await rawSocket(room, await mint({ docId: room }));
-  for (let i = 0; i < 150; i++) flood.ws.send(new Uint8Array([1, 0]));
-  check('> 100 mensagens/10 s => fecha com 1008', await waitFor(() => flood.code === 1008, 5_000), `código ${flood.code}`);
+  // Mensagens válidas (sync step 1 com vetor de estado vazio). Lixo binário não serve: cada
+  // mensagem malformada gera um log de erro com pilha, que no wrangler dev é lento a ponto de a
+  // janela de 10 s deslizar antes de o limite estourar.
+  for (let i = 0; i < 1100; i++) flood.ws.send(new Uint8Array([0, 0, 1, 0]));
+  check('> 1000 mensagens/10 s => fecha com 4429', await waitFor(() => flood.code === 4429, 5_000), `código ${flood.code}`);
 
   const full = randomUUID();
   const socks = [];

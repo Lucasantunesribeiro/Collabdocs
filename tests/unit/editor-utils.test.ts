@@ -97,6 +97,8 @@ describe('colaboração', () => {
     expect(isDeniedCloseCode(1008)).toBe(true)
     expect(isDeniedCloseCode(4003)).toBe(true)
     expect(isDeniedCloseCode(1006)).toBe(false)
+    // Enxurrada de mensagens é corte transitório: o provider reconecta, não vira "sem permissão".
+    expect(isDeniedCloseCode(4429)).toBe(false)
     expect(isDeniedError({ status: 403 })).toBe(true)
     expect(isDeniedError({ status: 500 })).toBe(false)
     expect(isDeniedError(new Error('HTTP 401'))).toBe(true)

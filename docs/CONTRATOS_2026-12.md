@@ -111,7 +111,7 @@ Saída JSON em snake_case (como hoje); entrada aceita camelCase ou snake_case. E
   - Depois de validar, o Worker apaga os cabeçalhos `x-collab-*` que vieram do cliente e repassa ao Durable Object `x-collab-user`, `x-collab-name` e `x-collab-role`.
 - No Durable Object:
   - Um `viewer` recebe atualizações e envia awareness (cursor e presença), mas **qualquer atualização de documento que ele enviar é descartada**.
-  - Mensagens acima de 1 MB, ou mais de 100 mensagens em 10 s numa conexão, fazem o servidor fechar a conexão com código 1008.
+  - Mensagens acima de 1 MB fazem o servidor fechar a conexão com código 1008. Mais de 1000 mensagens em 10 s numa conexão fecham com código 4429, que o cliente trata como corte transitório: reconecta e reenvia o que faltou. O limite antigo, de 100, cortava quem digita rápido (cada tecla gera cerca de 2 mensagens) e fazia perder texto.
 - Persistência: o estado Yjs fica no armazenamento SQLite do Durable Object. `onLoad` lê e `onSave` grava (com debounce de 2 s e espera máxima de 10 s), dividido em pedaços de até 1 MB.
 - `GET /api/health` → `{ status: "healthy" }`.
 - CORS só no `/api/health`; o WebSocket não usa CORS.

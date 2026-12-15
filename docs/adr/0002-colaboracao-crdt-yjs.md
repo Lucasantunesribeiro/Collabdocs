@@ -52,6 +52,6 @@ Servidor Yjs:
 
 - **Papel verificado só na conexão.** Quem perde acesso ou tem o papel rebaixado continua conectado até reconectar. O token não é revalidado com a conexão aberta, e o socket não fecha quando ele expira. A próxima reconexão já pede um token novo à API.
 - **Conexão sem cabeçalho `Origin`.** É aceita, porque clientes fora do navegador não o enviam. O token assinado continua obrigatório.
-- **Sem limite total de tamanho do documento no DO.** Mensagens acima de 1 MB e rajadas acima de 100 mensagens em 10 s fecham a conexão (código 1008), e cada sala aceita no máximo 50 conexões. Um editor legítimo ainda pode fazer o documento crescer aos poucos. A API limita `yjsState` a 2 MB por gravação.
+- **Sem limite total de tamanho do documento no DO.** Mensagens acima de 1 MB fecham a conexão com código 1008. Rajadas acima de 1000 mensagens em 10 s fecham com código 4429, que é transitório: o cliente reconecta, e cada sala aceita no máximo 50 conexões. Um editor legítimo ainda pode fazer o documento crescer aos poucos. A API limita `yjsState` a 2 MB por gravação.
 - **Awareness e clientID controlados pelo cliente.** Um cliente modificado pode falsificar nome, cor e clientID no cursor. Ele não ganha permissão alguma.
 - **`ALLOWED_ORIGINS`.** Fica em `[vars]` no `wrangler.toml`. Se também existir como secret com o mesmo nome, o deploy entra em conflito; a variável deve existir em um só lugar.

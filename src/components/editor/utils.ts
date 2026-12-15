@@ -158,6 +158,7 @@ export function parseCollabUrl(url: string): { host: string; protocol?: 'ws' | '
 }
 
 /** Códigos de fechamento que significam "não adianta tentar de novo". */
+/** 4429 (enxurrada de mensagens) fica de fora de propósito: é transitório, o provider reconecta. */
 export function isDeniedCloseCode(code: number | undefined): boolean {
   return code === 1008 || code === 4001 || code === 4003
 }

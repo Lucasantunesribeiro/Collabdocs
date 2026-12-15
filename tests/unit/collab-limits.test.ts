@@ -8,15 +8,20 @@ import {
 import { splitChunks, joinChunks, CHUNK_BYTES } from '../../workers/collaboration/persistence';
 
 describe('MessageRateLimiter', () => {
-  it('aceita 100 mensagens em 10 s e recusa a 101ª', () => {
+  it('aceita 1000 mensagens em 10 s e recusa a 1001ª', () => {
     const l = new MessageRateLimiter();
-    for (let i = 0; i < 100; i++) expect(l.hit(1000 + i)).toBe(true);
+    for (let i = 0; i < 1000; i++) expect(l.hit(1000 + i)).toBe(true);
     expect(l.hit(1200)).toBe(false);
+  });
+
+  it('digitação rápida de uma pessoa (15 teclas/s, 2 mensagens cada, por 30 s) nunca é cortada', () => {
+    const l = new MessageRateLimiter();
+    for (let ms = 0; ms < 30_000; ms += 33) expect(l.hit(ms)).toBe(true);
   });
 
   it('libera de novo quando a janela passa', () => {
     const l = new MessageRateLimiter();
-    for (let i = 0; i < 100; i++) l.hit(0);
+    for (let i = 0; i < 1000; i++) l.hit(0);
     expect(l.hit(5_000)).toBe(false);
     expect(l.hit(10_001)).toBe(true);
   });

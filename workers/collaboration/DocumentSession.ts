@@ -5,6 +5,7 @@ import { logger } from '../lib/logger';
 import { isCollabRole, type CollabRole } from './token';
 import {
   CLOSE_POLICY_VIOLATION,
+  CLOSE_RATE_LIMITED,
   MAX_CONNECTIONS_PER_ROOM,
   MAX_MESSAGE_BYTES,
   MessageRateLimiter,
@@ -137,7 +138,7 @@ export class DocumentSession extends YServer {
     }
     if (!limiter.hit()) {
       logger.warn('excesso de mensagens', { room: this.name, conn: connection.id });
-      connection.close(CLOSE_POLICY_VIOLATION, 'excesso de mensagens');
+      connection.close(CLOSE_RATE_LIMITED, 'excesso de mensagens');
       return;
     }
 

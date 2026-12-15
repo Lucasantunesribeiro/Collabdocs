@@ -1,10 +1,17 @@
 /** Limites por conexão e por sala (contrato, seção 4). Lógica pura, testável em Node. */
 
 export const MAX_MESSAGE_BYTES = 1024 * 1024; // 1 MB
-export const MAX_MESSAGES_PER_WINDOW = 100;
+// Uma tecla gera ~2 mensagens (update Yjs + awareness). Quem digita rápido (~15 caracteres/s) chega
+// a ~300 em 10 s; 1000 deixa folga para humanos e ainda corta um laço de enxurrada.
+export const MAX_MESSAGES_PER_WINDOW = 1000;
 export const RATE_WINDOW_MS = 10_000;
 export const MAX_CONNECTIONS_PER_ROOM = 50;
 export const CLOSE_POLICY_VIOLATION = 1008;
+/**
+ * Enxurrada de mensagens: código de aplicação (faixa 4000-4999), separado do 1008, para o cliente
+ * tratar como corte transitório (reconecta e reenvia o que faltou) e não como falta de permissão.
+ */
+export const CLOSE_RATE_LIMITED = 4429;
 
 export function messageSize(message: string | ArrayBuffer | ArrayBufferView): number {
   if (typeof message === 'string') return new TextEncoder().encode(message).byteLength;
