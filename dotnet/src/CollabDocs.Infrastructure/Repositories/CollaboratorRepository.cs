@@ -13,30 +13,19 @@ public class CollaboratorRepository(AppDbContext context) : ICollaboratorReposit
             .Where(dc => dc.DocumentId == documentId)
             .ToListAsync(cancellationToken);
 
-    public async Task AddAsync(DocumentCollaborator collaborator, CancellationToken cancellationToken = default)
-    {
-        context.DocumentCollaborators.Add(collaborator);
-        await context.SaveChangesAsync(cancellationToken);
-    }
+    public Task<DocumentCollaborator?> GetByIdAsync(
+        Guid documentId, Guid collaboratorId, CancellationToken cancellationToken = default)
+        => context.DocumentCollaborators
+            .FirstOrDefaultAsync(c => c.DocumentId == documentId && c.Id == collaboratorId, cancellationToken);
 
-    public async Task RemoveAsync(Guid documentId, string userEmail, CancellationToken cancellationToken = default)
-    {
-        var collab = await context.DocumentCollaborators
-            .FirstOrDefaultAsync(dc => dc.DocumentId == documentId && dc.UserEmail == userEmail, cancellationToken);
-        if (collab is not null)
-        {
-            context.DocumentCollaborators.Remove(collab);
-            await context.SaveChangesAsync(cancellationToken);
-        }
-    }
+    public Task<DocumentCollaborator?> FindAsync(
+        Guid documentId, string? userId, string normalizedEmail, CancellationToken cancellationToken = default)
+        => context.DocumentCollaborators.FirstOrDefaultAsync(c =>
+            c.DocumentId == documentId &&
+            ((userId != null && c.UserId == userId) || (normalizedEmail != "" && c.UserEmail == normalizedEmail)),
+            cancellationToken);
 
-    public async Task DeleteByDocumentIdAsync(Guid documentId, CancellationToken cancellationToken = default)
-    {
-        var collabs = await context.DocumentCollaborators
-            .Where(dc => dc.DocumentId == documentId)
-            .ToListAsync(cancellationToken);
-        if (collabs.Count > 0)
-            context.DocumentCollaborators.RemoveRange(collabs);
-        // No SaveChangesAsync — caller commits atomically with the document deletion
-    }
+    public void Add(DocumentCollaborator collaborator) => context.DocumentCollaborators.Add(collaborator);
+
+    public void Remove(DocumentCollaborator collaborator) => context.DocumentCollaborators.Remove(collaborator);
 }

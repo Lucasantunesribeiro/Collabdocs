@@ -4,7 +4,7 @@ namespace CollabDocs.Application.Interfaces;
 
 public interface IDocumentCacheService
 {
-    Task<List<DocumentDto>?> GetDocumentsAsync(string userId, CancellationToken ct = default);
-    Task SetDocumentsAsync(string userId, List<DocumentDto> documents, CancellationToken ct = default);
+    Task<List<DocumentSummaryDto>?> GetDocumentsAsync(string userId, CancellationToken ct = default);
+    Task SetDocumentsAsync(string userId, List<DocumentSummaryDto> documents, CancellationToken ct = default);
     Task InvalidateUserAsync(string userId, CancellationToken ct = default);
 }

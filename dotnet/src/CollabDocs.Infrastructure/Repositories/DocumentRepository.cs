@@ -1,6 +1,7 @@
 using CollabDocs.Domain.Entities;
 using CollabDocs.Domain.Enums;
 using CollabDocs.Domain.Interfaces;
+using CollabDocs.Domain.ReadModels;
 using CollabDocs.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,54 +9,85 @@ namespace CollabDocs.Infrastructure.Repositories;
 
 public class DocumentRepository(AppDbContext context) : IDocumentRepository
 {
-    public async Task<Document?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
-        => await context.Documents.FindAsync([id], cancellationToken);
+    private const char LikeEscape = '\\';
 
-    public async Task<IReadOnlyList<Document>> GetByOwnerOrCollaboratorAsync(
-        string userId, string userEmail, CancellationToken cancellationToken = default)
+    public Task<Document?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+        => context.Documents.FirstOrDefaultAsync(d => d.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<DocumentListRow>> ListForUserAsync(
+        string userId, string email, string? search, int limit, CancellationToken cancellationToken = default)
     {
-        return await context.Documents
-            .Where(d => d.Visibility == Visibility.Public ||
-                        d.OwnerId == userId ||
-                        context.DocumentCollaborators.Any(dc =>
-                            dc.DocumentId == d.Id &&
-                            (dc.UserId == userId || dc.UserEmail == userEmail)))
-            .OrderByDescending(d => d.UpdatedAt)
+        // Passo 1: papéis do usuário em documentos de outros (por UserId ou e-mail convidado).
+        var mine = await context.DocumentCollaborators.AsNoTracking()
+            .Where(c => c.UserId == userId || (email != "" && c.UserEmail == email))
+            .Select(c => new { c.DocumentId, c.Permission })
             .ToListAsync(cancellationToken);
+        var roles = mine.GroupBy(m => m.DocumentId)
+            .ToDictionary(g => g.Key, g => g.Max(m => Document.EffectiveRole(m.Permission)));
+        var sharedIds = roles.Keys.ToList();
+
+        var query = context.Documents.AsNoTracking()
+            .Where(d => d.OwnerId == userId || sharedIds.Contains(d.Id));
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var pattern = $"%{EscapeLike(search.Trim())}%";
+            query = query.Where(d =>
+                EF.Functions.ILike(d.Title, pattern, "\\") || EF.Functions.ILike(d.PlainText, pattern, "\\"));
+        }
+
+        var rows = await query
+            .OrderByDescending(d => d.UpdatedAt)
+            .Take(limit)
+            .Select(d => new
+            {
+                d.Id, d.Title, d.OwnerId, d.Visibility, d.Version, d.CreatedAt, d.UpdatedAt,
+                Excerpt = d.PlainText.Substring(0, Math.Min(d.PlainText.Length, 160)),
+                OwnerName = context.Users.Where(u => u.Id == d.OwnerId).Select(u => u.Name).FirstOrDefault(),
+                Count = context.DocumentCollaborators.Count(c => c.DocumentId == d.Id)
+            })
+            .ToListAsync(cancellationToken);
+
+        return rows.Select(r => new DocumentListRow(
+            r.Id, r.Title, r.Excerpt, r.Visibility, r.OwnerId, r.OwnerName, r.Version, r.CreatedAt, r.UpdatedAt, r.Count,
+            Document.RoleFor(r.OwnerId, userId, roles.TryGetValue(r.Id, out var p) ? p : null))).ToList();
     }
 
-    public async Task AddAsync(Document document, CancellationToken cancellationToken = default)
+    public Task<int> CountOwnedAsync(string ownerId, CancellationToken cancellationToken = default)
+        => context.Documents.CountAsync(d => d.OwnerId == ownerId, cancellationToken);
+
+    public Task AddAsync(Document document, CancellationToken cancellationToken = default)
     {
         context.Documents.Add(document);
-        await context.SaveChangesAsync(cancellationToken);
-    }
-
-    public async Task UpdateAsync(Document document, CancellationToken cancellationToken = default)
-    {
-        context.Documents.Update(document);
-        await context.SaveChangesAsync(cancellationToken);
+        return Task.CompletedTask; // quem confirma é o IUnitOfWork, junto com o outbox
     }
 
     public async Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var doc = await context.Documents.FindAsync([id], cancellationToken);
-        if (doc is null) return; // already deleted — idempotent
+        var doc = await context.Documents.FirstOrDefaultAsync(d => d.Id == id, cancellationToken);
+        if (doc is null)
+        {
+            await context.SaveChangesAsync(cancellationToken); // ainda grava o outbox enfileirado
+            return; // já apagado: idempotente
+        }
+
         context.Documents.Remove(doc);
         try
         {
             await context.SaveChangesAsync(cancellationToken);
         }
-        catch
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
-            // On Lambda + Neon (serverless PostgreSQL) the TCP connection can reset
-            // immediately after a successful commit, before EF Core receives the
-            // acknowledgment. Clear the tracker and verify actual DB state.
+            // No Neon a conexão pode cair logo depois do commit, antes de o EF receber a confirmação.
+            // Limpa o rastreador e confere o estado real do banco.
             context.ChangeTracker.Clear();
-            var stillExists = await context.Documents
-                .AsNoTracking()
+            var stillExists = await context.Documents.AsNoTracking()
                 .AnyAsync(d => d.Id == id, cancellationToken);
-            if (stillExists) throw; // genuine failure — document still in DB
-            // Document was actually committed; swallow the spurious exception
+            if (stillExists) throw; // falha de verdade: o documento continua lá
         }
     }
+
+    /// <summary>Escapa %, _ e a própria barra para a busca tratar o texto digitado como literal.</summary>
+    internal static string EscapeLike(string text) =>
+        text.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
 }

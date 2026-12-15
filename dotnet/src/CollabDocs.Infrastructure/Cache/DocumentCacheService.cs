@@ -19,7 +19,7 @@ public class DocumentCacheService(
 
     private static string CacheKey(string userId) => $"docs:user:{userId}";
 
-    public async Task<List<DocumentDto>?> GetDocumentsAsync(string userId, CancellationToken ct = default)
+    public async Task<List<DocumentSummaryDto>?> GetDocumentsAsync(string userId, CancellationToken ct = default)
     {
         try
         {
@@ -29,7 +29,7 @@ public class DocumentCacheService(
             if (!value.HasValue)
                 return null;
 
-            return JsonSerializer.Deserialize<List<DocumentDto>>(value!, JsonOptions);
+            return JsonSerializer.Deserialize<List<DocumentSummaryDto>>(value!, JsonOptions);
         }
         catch (Exception ex)
         {
@@ -38,7 +38,7 @@ public class DocumentCacheService(
         }
     }
 
-    public async Task SetDocumentsAsync(string userId, List<DocumentDto> documents, CancellationToken ct = default)
+    public async Task SetDocumentsAsync(string userId, List<DocumentSummaryDto> documents, CancellationToken ct = default)
     {
         try
         {
