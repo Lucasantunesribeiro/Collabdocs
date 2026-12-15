@@ -17,7 +17,8 @@ jobs:
     if: >-
       github.event_name != 'deployment_status' ||
       (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production')
-    runs-on: ubuntu-latest
+    # shortcut: Playwright 1.58 não instala Chromium no ubuntu-latest (26.04); voltar a latest quando atualizar o Playwright.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       BASE_URL: https://collabdocs-app.vercel.app
