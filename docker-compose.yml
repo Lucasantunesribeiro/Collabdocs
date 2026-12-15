@@ -1,16 +1,17 @@
 version: '3.9'
 services:
   frontend:
-    build: .
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_COLLAB_URL: http://localhost:8787
     ports:
       - "3000:3000"
     environment:
       - NEXTAUTH_SECRET=${NEXTAUTH_SECRET}
       - NEXTAUTH_URL=http://localhost:3000
-      # .NET API — Document Management Context (CRUD, business rules, audit logging)
-      - NEXT_PUBLIC_DOTNET_API_URL=http://localhost:5000/api
-      # Cloudflare Worker — Real-Time Collaboration Context (WebSocket, presence)
-      - NEXT_PUBLIC_API_URL=http://localhost:8787/api
+      # API .NET (documentos, permissões, versões). Só o servidor Next usa; o navegador fala com /api/dotnet.
+      - DOTNET_API_URL=http://dotnet-api:5000/api
       - GITHUB_CLIENT_ID=${GITHUB_CLIENT_ID}
       - GITHUB_CLIENT_SECRET=${GITHUB_CLIENT_SECRET}
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
@@ -24,7 +25,8 @@ services:
     working_dir: /app
     volumes:
       - .:/app
-    command: sh -c "npm install && npx wrangler dev --local --port 8787"
+    # O segredo vai como --var; nunca grave em wrangler.toml.
+    command: sh -c 'npm ci && npx wrangler dev --ip 0.0.0.0 --port 8787 --var "NEXTAUTH_SECRET:$$NEXTAUTH_SECRET"'
     ports:
       - "8787:8787"
     environment:
@@ -54,6 +56,7 @@ services:
     ports:
       - "5000:5000"
     environment:
+      - PORT=5000
       - ConnectionStrings__Default=Host=postgres;Port=5432;Database=collabdocs;Username=postgres;Password=postgres
       - Jwt__Secret=${NEXTAUTH_SECRET}
       - AllowedOrigins__0=http://localhost:3000

@@ -1,0 +1,54 @@
+name: Smoke em produção
+
+# Confere o app publicado (https://collabdocs-app.vercel.app) depois de cada deploy da Vercel,
+# uma vez por dia e sob demanda. Usa só o login de visitante: nenhum segredo é necessário.
+on:
+  deployment_status:
+  schedule:
+    - cron: '17 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    # Em deployment_status, só quando o deploy de produção terminou com sucesso.
+    if: >-
+      github.event_name != 'deployment_status' ||
+      (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      BASE_URL: https://collabdocs-app.vercel.app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Acorda a API (plano gratuito dorme após 15 min)
+        run: |
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 "$BASE_URL/api/dotnet/health" || true)
+            echo "tentativa $i: HTTP $code"
+            [ "$code" = "200" ] && exit 0
+            sleep 10
+          done
+          echo '::error::A API não respondeu 200 em /api/dotnet/health'
+          exit 1
+      - name: Worker de colaboração
+        if: vars.COLLAB_HEALTH_URL != ''
+        run: curl -fsS --max-time 30 "${{ vars.COLLAB_HEALTH_URL }}"
+      - run: npx playwright install --with-deps chromium
+      - name: Playwright (@producao)
+        run: npx playwright test --grep @producao
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: smoke-producao
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

@@ -56,5 +56,10 @@
     "vitest": "^4.1.12",
     "wait-on": "^9.0.4",
     "wrangler": "^4.173.1"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "^8.5.23"
+    }
   }
 }
