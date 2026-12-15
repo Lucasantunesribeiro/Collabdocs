@@ -1,31 +1,10 @@
-'use client'
+import { redirect } from 'next/navigation'
+import { getServerSession } from 'next-auth'
+import { authOptions } from '@/lib/auth'
+import LandingView from '@/components/LandingView'
 
-import { useSession } from 'next-auth/react'
-import { useRouter } from 'next/navigation'
-import { useEffect } from 'react'
-import LandingPage from '@/components/LandingPage'
-
-export default function HomePage() {
-  const { data: session, status } = useSession()
-  const router = useRouter()
-
-  useEffect(() => {
-    if (status === 'authenticated') {
-      router.replace('/dashboard')
-    }
-  }, [status, router])
-
-  if (status === 'loading') {
-    return (
-      <div className="min-h-screen bg-surface flex items-center justify-center">
-        <div className="w-8 h-8 rounded-full border-2 border-primary border-t-transparent animate-spin" />
-      </div>
-    )
-  }
-
-  if (status === 'authenticated') {
-    return null
-  }
-
-  return <LandingPage />
+export default async function HomePage() {
+  const session = await getServerSession(authOptions)
+  if (session) redirect('/dashboard')
+  return <LandingView />
 }

@@ -1,68 +1,79 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Manrope:wght@400;500;600;700;800&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* Sistema visual "tinta e papel": superfícies quentes, texto de alto contraste,
+   um único acento verde-petróleo. Tokens em canais RGB para aceitar opacidade. */
 @layer base {
-  html {
+  :root {
+    --bg: 250 248 244;
+    --surface: 255 255 255;
+    --surface-2: 243 240 233;
+    --line: 222 216 203;
+    --ink: 28 27 24;
+    --muted: 94 90 82;
+    --accent: 15 94 89;
+    --accent-fg: 255 255 255;
+    --accent-soft: 223 240 237;
+    --danger: 176 38 38;
+    --danger-soft: 252 233 231;
+    --warn: 133 77 0;
+    --warn-soft: 252 240 215;
+    --ok: 22 101 52;
+    color-scheme: light;
+  }
+  .dark {
+    --bg: 20 20 18;
+    --surface: 29 28 25;
+    --surface-2: 40 39 35;
+    --line: 62 60 54;
+    --ink: 242 239 232;
+    --muted: 176 171 160;
+    --accent: 94 196 184;
+    --accent-fg: 10 30 28;
+    --accent-soft: 24 52 49;
+    --danger: 248 133 125;
+    --danger-soft: 62 28 26;
+    --warn: 235 190 100;
+    --warn-soft: 56 44 20;
+    --ok: 110 200 140;
     color-scheme: dark;
   }
+
+  html { -webkit-text-size-adjust: 100%; }
   body {
-    background-color: #1c1b1f;
-    color: #e6e1e5;
-    font-family: 'Inter', system-ui, sans-serif;
-    -webkit-font-smoothing: antialiased;
+    @apply bg-bg font-sans text-ink antialiased;
+    min-width: 320px;
   }
-  h1, h2, h3, h4, h5, h6 {
-    font-family: 'Manrope', 'Inter', system-ui, sans-serif;
+  h1, h2, h3 { @apply font-display tracking-tight; }
+  :focus-visible { outline: 2px solid rgb(var(--accent)); outline-offset: 2px; border-radius: 4px; }
+  ::selection { background: rgb(var(--accent) / 0.25); }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
   }
 }
 
-@layer utilities {
-  .material-symbols-outlined {
-    font-family: 'Material Symbols Outlined';
-    font-weight: normal;
-    font-style: normal;
-    font-size: 24px;
-    line-height: 1;
-    letter-spacing: normal;
-    text-transform: none;
-    display: inline-block;
-    white-space: nowrap;
-    word-wrap: normal;
-    direction: ltr;
-    font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
-    user-select: none;
+@layer components {
+  /* Alvo de toque mínimo de 44 px em todos os controles */
+  .btn {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-transparent px-4 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
   }
-  .glass {
-    background: rgba(34, 31, 41, 0.8);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    border: 1px solid rgba(255,255,255,0.12);
+  .btn-primary { @apply btn bg-accent text-accent-fg hover:opacity-90; }
+  .btn-secondary { @apply btn border-line bg-surface text-ink hover:bg-surface2; }
+  .btn-ghost { @apply btn text-muted hover:bg-surface2 hover:text-ink; }
+  .btn-danger { @apply btn bg-danger text-bg hover:opacity-90; }
+  .btn-icon { @apply inline-flex h-11 w-11 items-center justify-center rounded-xl text-muted transition-colors hover:bg-surface2 hover:text-ink; }
+  .input {
+    @apply min-h-[44px] w-full rounded-xl border border-line bg-surface px-3.5 text-base text-ink placeholder:text-muted/80 sm:text-sm;
   }
-  .gradient-text {
-    background: linear-gradient(135deg, #003fe5, #335cff);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
+  .card { @apply rounded-xl border border-line bg-surface; }
+  .skeleton { @apply relative overflow-hidden rounded-xl bg-surface2; }
+  .skeleton::after {
+    content: '';
+    @apply absolute inset-0 -translate-x-full animate-[shimmer_1.4s_infinite] bg-gradient-to-r from-transparent via-surface/70 to-transparent;
   }
-  .btn-primary {
-    background: linear-gradient(135deg, #003fe5, #335cff);
-    color: #ffffff;
-    font-family: 'Manrope', sans-serif;
-    font-weight: 600;
-    border-radius: 12px;
-    padding: 10px 20px;
-    transition: opacity 0.2s, transform 0.2s;
+  dialog.dialog {
+    @apply m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-line bg-surface p-0 text-ink shadow-xl;
   }
-  .btn-primary:hover {
-    opacity: 0.9;
-    transform: translateY(-1px);
-  }
-  .btn-primary:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-    transform: none;
-  }
+  dialog.dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 }
