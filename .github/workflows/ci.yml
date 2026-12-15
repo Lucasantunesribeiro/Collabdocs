@@ -5,101 +5,185 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22'
+  DOTNET_VERSION: '9.0.x'
 
 jobs:
-  quality:
-    name: Type Check & Build
+  web:
+    name: Web (typecheck, lint, testes, build)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
-          cache: 'npm'
-      - run: npm ci --legacy-peer-deps
-      - name: Type check (Next.js)
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Typecheck (Next.js)
         run: npm run typecheck
-      - name: Type check (Workers)
+      - name: Typecheck (Worker)
         run: npm run typecheck:workers
       - name: Lint
         run: npm run lint
+      - name: Testes de unidade (Vitest)
+        run: npm test
       - name: Build
-        run: npm run build
-
-  test:
-    name: Unit Tests
-    runs-on: ubuntu-latest
-    needs: quality
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-      - run: npm ci --legacy-peer-deps
-      - run: npm test
-
-  e2e:
-    name: E2E Tests
-    runs-on: ubuntu-latest
-    needs: quality
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-      - run: npm ci --legacy-peer-deps
-      - name: Install Playwright
-        run: npx playwright install chromium --with-deps
-      - name: Build
-        run: npm run build
-      - name: Start server & run E2E
         run: |
-          npm run start &
-          npx wait-on http://localhost:3000 --timeout 30000
-          npm run test:e2e
+          export NEXTAUTH_SECRET="$(openssl rand -base64 48)"
+          npm run build
         env:
-          BASE_URL: http://localhost:3000
-          NEXTAUTH_SECRET: test-secret-for-ci
           NEXTAUTH_URL: http://localhost:3000
-          GITHUB_CLIENT_ID: ci-placeholder
-          GITHUB_CLIENT_SECRET: ci-placeholder
-          GOOGLE_CLIENT_ID: ci-placeholder
-          GOOGLE_CLIENT_SECRET: ci-placeholder
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: playwright-report
-          path: playwright-report/
-          retention-days: 7
+          DOTNET_API_URL: http://localhost:5000/api
+          NEXT_PUBLIC_COLLAB_URL: http://localhost:8787
 
-  security:
-    name: Security Audit
+  dotnet:
+    name: API .NET (unidade + integração)
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-      - run: npm ci --legacy-peer-deps
-      - run: npm audit --omit=dev --audit-level=critical
-
-  dotnet-test:
-    name: .NET Tests
-    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: dotnet
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '9.0.x'
-      - name: Restore
-        run: dotnet restore
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - run: dotnet restore
+      - run: dotnet build --no-restore -c Release
+      # Os testes de integração usam Testcontainers (PostgreSQL real); o runner ubuntu já tem Docker.
+      - run: dotnet test --no-build -c Release --logger "console;verbosity=normal"
+
+  collab:
+    name: Worker de colaboração (smoke com wrangler dev)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Segredo descartável só para este job
+        run: |
+          SECRET="$(openssl rand -hex 32)"
+          echo "::add-mask::$SECRET"
+          echo "NEXTAUTH_SECRET=$SECRET" > .dev.vars
+          echo "NEXTAUTH_SECRET=$SECRET" >> "$GITHUB_ENV"
+      - name: Sobe o wrangler dev
+        run: |
+          npx wrangler dev --port 8787 > wrangler.log 2>&1 &
+          npx wait-on -t 90000 http-get://localhost:8787/api/health
+      - name: Smoke de colaboração (auth, convergência, leitor, limites, persistência)
+        run: node scripts/collab-smoke.mjs
+      - name: Log do wrangler (falha)
+        if: failure()
+        run: tail -n 200 wrangler.log
+
+  e2e:
+    name: E2E de ponta a ponta (Next + API + Worker + Postgres)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [web, dotnet, collab]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: collabdocs
+          POSTGRES_PASSWORD: collabdocs-ci
+          POSTGRES_DB: collabdocs
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U collabdocs"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      NEXTAUTH_URL: http://localhost:3000
+      DOTNET_API_URL: http://localhost:5000/api
+      NEXT_PUBLIC_COLLAB_URL: http://localhost:8787
+      BASE_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - run: npm ci
+      - name: Segredo descartável só para este job
+        run: |
+          SECRET="$(openssl rand -hex 32)"
+          echo "::add-mask::$SECRET"
+          echo "NEXTAUTH_SECRET=$SECRET" > .dev.vars
+          echo "NEXTAUTH_SECRET=$SECRET" >> "$GITHUB_ENV"
+      - name: Sobe a API .NET
         working-directory: dotnet
-      - name: Build
-        run: dotnet build --no-restore
+        env:
+          ASPNETCORE_URLS: http://localhost:5000
+          ASPNETCORE_ENVIRONMENT: Production
+          ConnectionStrings__Default: Host=localhost;Port=5432;Database=collabdocs;Username=collabdocs;Password=collabdocs-ci
+          AllowedOrigins__0: http://localhost:3000
+        run: |
+          export Jwt__Secret="$NEXTAUTH_SECRET"
+          dotnet run --project src/CollabDocs.API -c Release > ../api.log 2>&1 &
+      - name: Sobe o Worker
+        run: npx wrangler dev --port 8787 > wrangler.log 2>&1 &
+      - name: Build e start do Next
+        run: |
+          npm run build
+          npx next start -p 3000 > next.log 2>&1 &
+      - name: Espera os três serviços
+        run: npx wait-on -t 180000 http-get://localhost:5000/api/health http-get://localhost:8787/api/health http-get://localhost:3000
+      - name: Instala o Chromium do Playwright
+        run: npx playwright install --with-deps chromium
+      - name: Playwright
+        run: npx playwright test
+      - name: Relatório do Playwright
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+      - name: Logs dos serviços (falha)
+        if: failure()
+        run: |
+          echo '--- api ---'; tail -n 150 api.log || true
+          echo '--- worker ---'; tail -n 100 wrangler.log || true
+          echo '--- next ---'; tail -n 100 next.log || true
+
+  security:
+    name: Dependências vulneráveis
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      # Só dependências de produção e só nível alto ou crítico. O aviso aceito está em docs/RELATORIO_2026-12.md.
+      - run: npm audit --omit=dev --audit-level=high
+      - name: NuGet vulnerável
         working-directory: dotnet
-      - name: Test
-        run: dotnet test --no-build --verbosity normal
-        working-directory: dotnet
+        run: |
+          dotnet restore
+          dotnet list package --vulnerable --include-transitive 2>&1 | tee vuln.txt
+          if grep -qE '(High|Critical)' vuln.txt; then echo '::error::Pacote NuGet com vulnerabilidade alta ou crítica'; exit 1; fi
