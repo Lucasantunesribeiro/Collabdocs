@@ -29,7 +29,7 @@ type Panel = 'share' | 'history' | 'export' | null
 
 function Notice({ icon, title, body, children }: { icon: React.ReactNode; title: string; body: string; children?: React.ReactNode }) {
   return (
-    <div className="card mx-auto mt-10 flex max-w-md flex-col items-center gap-2 px-6 py-12 text-center">
+    <div className="card mx-auto mt-12 flex max-w-md animate-rise flex-col items-center gap-2 px-6 py-12 text-center">
       {icon}
       <h1 className="text-xl font-semibold">{title}</h1>
       <p className="text-sm text-muted">{body}</p>
@@ -117,11 +117,12 @@ export default function DocumentShell({ id }: { id: string }) {
     return (
       <>
         <AppHeader />
-        <main id="conteudo" className="mx-auto max-w-4xl px-4 py-8" aria-busy="true">
+        <main id="conteudo" className="mx-auto max-w-5xl px-4 py-8" aria-busy="true">
           <h1 className="sr-only">{t('doc.loading')}</h1>
           <p className="sr-only" role="status">{t('doc.loading')}</p>
-          <div className="skeleton mb-6 h-10 w-2/3" aria-hidden />
-          <div className="skeleton h-96" aria-hidden />
+          <div className="skeleton mb-3 h-5 w-24" aria-hidden />
+          <div className="skeleton mb-8 h-10 w-2/3" aria-hidden />
+          <div className="skeleton h-[28rem] rounded-2xl" aria-hidden />
         </main>
       </>
     )
@@ -159,12 +160,12 @@ export default function DocumentShell({ id }: { id: string }) {
   return (
     <>
       <AppHeader />
-      <main id="conteudo" className="mx-auto max-w-4xl px-4 py-6">
-        <Link href="/dashboard" className="mb-3 inline-flex min-h-[44px] items-center gap-1 text-sm text-muted hover:text-ink">
+      <main id="conteudo" className="mx-auto max-w-5xl px-3 py-6 sm:px-4">
+        <Link href="/dashboard" className="mb-2 inline-flex min-h-[44px] items-center gap-1 rounded-lg px-1 text-sm text-muted transition-colors hover:text-ink">
           <ArrowLeft size={16} aria-hidden /> {t('doc.back')}
         </Link>
 
-        <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="mb-6 flex flex-col gap-3 px-1 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1">
             {editing ? (
               <form className="flex items-center gap-1" onSubmit={(e) => { e.preventDefault(); void saveTitle() }}>
@@ -182,7 +183,7 @@ export default function DocumentShell({ id }: { id: string }) {
               </form>
             ) : (
               <div className="flex items-center gap-1">
-                <h1 className="min-w-0 break-words text-2xl font-semibold sm:text-3xl">{doc.title || t('doc.untitled')}</h1>
+                <h1 className="min-w-0 break-words text-[1.75rem] font-bold leading-tight sm:text-4xl">{doc.title || t('doc.untitled')}</h1>
                 {canRename && (
                   <button type="button" className="btn-icon shrink-0" aria-label={t('common.rename')} onClick={() => { setTitleDraft(doc.title); setEditing(true) }}>
                     <Pencil size={18} aria-hidden />
@@ -197,12 +198,13 @@ export default function DocumentShell({ id }: { id: string }) {
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          {/* no celular os botões viram só ícone; o texto continua como nome acessível */}
+          <div className="flex shrink-0 gap-2">
+            <button type="button" className="btn-secondary max-sm:px-3" onClick={() => setPanel('history')}><History size={16} aria-hidden /> <span className="max-sm:sr-only">{t('doc.history')}</span></button>
+            <button type="button" className="btn-secondary max-sm:px-3" onClick={() => setPanel('export')}><Download size={16} aria-hidden /> <span className="max-sm:sr-only">{t('doc.export')}</span></button>
             {isOwner && (
-              <button type="button" className="btn-secondary" onClick={() => setPanel('share')}><Share2 size={16} aria-hidden /> {t('doc.share')}</button>
+              <button type="button" className="btn-primary" onClick={() => setPanel('share')}><Share2 size={16} aria-hidden /> {t('doc.share')}</button>
             )}
-            <button type="button" className="btn-secondary" onClick={() => setPanel('history')}><History size={16} aria-hidden /> {t('doc.history')}</button>
-            <button type="button" className="btn-secondary" onClick={() => setPanel('export')}><Download size={16} aria-hidden /> {t('doc.export')}</button>
           </div>
         </div>
 

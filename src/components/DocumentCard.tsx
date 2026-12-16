@@ -46,7 +46,7 @@ export default function DocumentCard({ doc, onRename, onDelete }: Props) {
   }
 
   return (
-    <li className="card flex animate-rise flex-col gap-3 p-4 transition-shadow hover:shadow-md">
+    <li className="card group relative flex min-h-[11rem] animate-rise flex-col gap-3 p-5 transition-[box-shadow,transform,border-color] duration-200 hover:-translate-y-0.5 hover:border-line-strong hover:shadow-[0_18px_40px_-24px_rgb(var(--shadow)/0.45)] motion-reduce:hover:translate-y-0">
       <div className="flex items-start justify-between gap-2">
         {editing ? (
           <form className="flex min-w-0 flex-1 items-center gap-1" onSubmit={(e) => { e.preventDefault(); void commit() }}>
@@ -68,14 +68,14 @@ export default function DocumentCard({ doc, onRename, onDelete }: Props) {
             </button>
           </form>
         ) : (
-          <h3 className="min-w-0 flex-1 text-lg font-semibold leading-snug">
-            <Link href={`/document/${doc.id}`} className="block min-h-[44px] break-words py-2 hover:text-accent" aria-label={t('dash.open', { title: doc.title })}>
+          <h3 className="min-w-0 flex-1 font-display text-lg font-semibold leading-snug">
+            <Link href={`/document/${doc.id}`} className="block min-h-[44px] break-words py-2 transition-colors hover:text-accent" aria-label={t('dash.open', { title: doc.title })}>
               {doc.title}
             </Link>
           </h3>
         )}
         {!editing && (
-          <div className="-mr-2 -mt-1 flex shrink-0">
+          <div className="-mr-2 -mt-1 flex shrink-0 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100">
             {canRename && (
               <button ref={renameBtn} type="button" className="btn-icon" aria-label={`${t('common.rename')}: ${doc.title}`} onClick={() => { setValue(doc.title); setEditing(true) }}>
                 <Pencil size={18} aria-hidden />
@@ -90,8 +90,8 @@ export default function DocumentCard({ doc, onRename, onDelete }: Props) {
         )}
       </div>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-      {doc.excerpt && <p className="line-clamp-2 break-words text-sm text-muted">{doc.excerpt}</p>}
-      <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted">
+      {doc.excerpt && <p className="line-clamp-3 break-words text-sm leading-relaxed text-muted">{doc.excerpt}</p>}
+      <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line pt-3 text-xs text-muted">
         <RoleBadge role={doc.role} />
         <span>{t('dash.updated', { when: formatRelative(doc.updated_at, lang) })}</span>
         {doc.role !== 'owner' && doc.owner_name && <span>{t('dash.by', { name: doc.owner_name })}</span>}

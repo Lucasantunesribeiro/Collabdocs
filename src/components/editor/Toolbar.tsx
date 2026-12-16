@@ -40,10 +40,9 @@ function Btn({ label, onClick, active, disabled, children, text }: BtnProps) {
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
       className={
-        'inline-flex h-10 shrink-0 items-center justify-center rounded-md text-slate-800 ' +
-        'hover:bg-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-700 ' +
-        'disabled:cursor-not-allowed disabled:opacity-40 aria-pressed:bg-blue-100 aria-pressed:text-blue-900 ' +
-        'dark:text-slate-100 dark:hover:bg-slate-700 dark:aria-pressed:bg-blue-900 dark:aria-pressed:text-blue-100 ' +
+        'inline-flex h-10 shrink-0 items-center justify-center rounded-lg text-ink transition-colors duration-150 ' +
+        'hover:bg-surface2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ' +
+        'disabled:cursor-not-allowed disabled:opacity-40 aria-pressed:bg-accent-soft aria-pressed:text-accent ' +
         (text ? 'gap-1 px-3 text-sm whitespace-nowrap' : 'w-10')
       }
     >
@@ -53,7 +52,7 @@ function Btn({ label, onClick, active, disabled, children, text }: BtnProps) {
 }
 
 function Sep() {
-  return <span role="separator" aria-orientation="vertical" className="mx-1 h-6 w-px shrink-0 bg-slate-300 dark:bg-slate-600" />
+  return <span role="separator" aria-orientation="vertical" className="mx-1 h-6 w-px shrink-0 bg-line" />
 }
 
 const ICON = { size: 18, 'aria-hidden': true, strokeWidth: 2 } as const
@@ -129,7 +128,7 @@ export function Toolbar({ editor, labels, onLink, onImage }: ToolbarProps) {
       aria-orientation="horizontal"
       onKeyDown={onKeyDown}
       onFocus={onFocus}
-      className="cd-toolbar flex items-center gap-0.5 overflow-x-auto border-b border-slate-300 bg-slate-50 px-2 py-1 dark:border-slate-700 dark:bg-slate-800"
+      className="cd-toolbar flex items-center gap-0.5 overflow-x-auto border-b border-line bg-surface/90 px-2 py-1.5 backdrop-blur-md"
     >
       <Btn label={labels.undo} onClick={() => chain().undo().run()} disabled={!s.canUndo}><Undo2 {...ICON} /></Btn>
       <Btn label={labels.redo} onClick={() => chain().redo().run()} disabled={!s.canRedo}><Redo2 {...ICON} /></Btn>

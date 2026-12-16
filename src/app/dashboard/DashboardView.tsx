@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
-import { AlertCircle, FilePlus2, FileText, Plus, Search, SearchX } from 'lucide-react'
+import { AlertCircle, Clock, FilePlus2, FileText, Plus, Search, SearchX } from 'lucide-react'
 import AppHeader from '@/components/AppHeader'
 import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog'
 import CreateDocumentDialog from '@/components/CreateDocumentDialog'
@@ -21,11 +21,11 @@ export function DashboardSkeleton() {
   return (
     <>
       <AppHeader />
-      <main id="conteudo" className="mx-auto max-w-6xl px-4 py-8" aria-busy="true">
-        <h1 className="mb-6 text-3xl font-semibold">{t('dash.title')}</h1>
+      <main id="conteudo" className="mx-auto max-w-6xl px-4 py-10 sm:py-14" aria-busy="true">
+        <h1 className="mb-8 text-4xl font-bold sm:text-5xl">{t('dash.title')}</h1>
         <p className="sr-only" role="status">{t('dash.loadingList')}</p>
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-hidden>
-          {[0, 1, 2].map((i) => <li key={i} className="skeleton h-36" />)}
+          {[0, 1, 2].map((i) => <li key={i} className="skeleton h-44" />)}
         </ul>
       </main>
     </>
@@ -107,12 +107,12 @@ export default function DashboardView() {
   return (
     <>
       <AppHeader />
-      <main id="conteudo" className="mx-auto max-w-6xl px-4 py-8" aria-busy={status === 'loading'}>
-        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <main id="conteudo" className="mx-auto max-w-6xl px-4 py-10 sm:py-14" aria-busy={status === 'loading'}>
+        <div className="mb-8 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1 className="text-3xl font-semibold">{t('dash.title')}</h1>
+            <h1 className="text-4xl font-bold sm:text-5xl">{t('dash.title')}</h1>
             {status === 'success' && !debounced && docs.length > 0 && (
-              <p className="mt-1 text-sm text-muted">{docs.length === 1 ? t('dash.count1') : t('dash.count', { n: docs.length })}</p>
+              <p className="mt-2 font-mono text-xs uppercase tracking-[0.12em] text-muted">{docs.length === 1 ? t('dash.count1') : t('dash.count', { n: docs.length })}</p>
             )}
           </div>
           <button type="button" className="btn-primary" onClick={() => setCreateOpen(true)}>
@@ -121,10 +121,13 @@ export default function DashboardView() {
         </div>
 
         {isGuest && (
-          <p className="mb-5 rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn">{t('dash.guestBanner')}</p>
+          <p className="mb-6 flex items-start gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-sm">
+            <Clock size={18} className="mt-px shrink-0 text-warn" aria-hidden />
+            <span>{t('dash.guestBanner')}</span>
+          </p>
         )}
 
-        <div className="relative mb-6 max-w-md">
+        <div className="relative mb-8 sm:max-w-sm">
           <label htmlFor="busca" className="sr-only">{t('dash.search')}</label>
           <Search size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
           <input
@@ -143,14 +146,14 @@ export default function DashboardView() {
             <p className="sr-only" role="status">{seeding ? t('dash.seeding') : t('dash.loadingList')}</p>
             {seeding && <p className="mb-4 text-sm text-muted" aria-hidden>{t('dash.seeding')}</p>}
             <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-hidden>
-              {[0, 1, 2].map((i) => <li key={i} className="skeleton h-36" />)}
+              {[0, 1, 2].map((i) => <li key={i} className="skeleton h-44" />)}
             </ul>
           </>
         )}
 
         {status === 'error' && (
-          <div role="alert" className="card flex flex-col items-start gap-3 p-6">
-            <AlertCircle className="text-danger" size={24} aria-hidden />
+          <div role="alert" className="card flex flex-col items-start gap-3 border-danger/30 p-6">
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-danger-soft text-danger"><AlertCircle size={22} aria-hidden /></span>
             <h2 className="text-lg font-semibold">{t('dash.errorTitle')}</h2>
             <p className="text-sm text-muted">{error}</p>
             <button type="button" className="btn-secondary" onClick={() => setReloadKey((k) => k + 1)}>{t('common.retry')}</button>
@@ -158,9 +161,11 @@ export default function DashboardView() {
         )}
 
         {status === 'success' && docs.length === 0 && (
-          <div className="card flex flex-col items-center gap-2 px-6 py-14 text-center">
-            {debounced ? <SearchX size={32} className="text-muted" aria-hidden /> : <FileText size={32} className="text-muted" aria-hidden />}
-            <h2 className="text-lg font-semibold">{debounced ? t('dash.noResultsTitle') : t('dash.emptyTitle')}</h2>
+          <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-line-strong px-6 py-16 text-center">
+            <span className="mb-2 grid h-14 w-14 place-items-center rounded-2xl bg-surface2 text-muted">
+              {debounced ? <SearchX size={28} aria-hidden /> : <FileText size={28} aria-hidden />}
+            </span>
+            <h2 className="text-xl font-semibold">{debounced ? t('dash.noResultsTitle') : t('dash.emptyTitle')}</h2>
             <p className="max-w-sm text-sm text-muted">{debounced ? t('dash.noResultsBody', { query: debounced }) : t('dash.emptyBody')}</p>
             {!debounced && (
               <button type="button" className="btn-primary mt-3" onClick={() => setCreateOpen(true)}>
