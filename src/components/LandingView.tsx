@@ -65,7 +65,7 @@ export default function LandingView() {
         {/* Hero */}
         <section className="paper-grid relative border-b border-line">
           <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-14 px-4 pb-20 pt-12 sm:pt-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-14 lg:pb-28">
-            <div className="animate-rise">
+            <div>
               <p className="chip">
                 <span className="relative flex h-2 w-2">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60 motion-reduce:hidden" />
