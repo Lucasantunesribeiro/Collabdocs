@@ -13,7 +13,7 @@ export default function SignInView({ callbackUrl, autoGuest }: { callbackUrl: st
   return (
     <div className="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       {/* Painel da marca: só em telas largas, decorativo para quem usa leitor de tela */}
-      <aside aria-hidden className="relative hidden overflow-hidden bg-[#16140F] p-12 text-[#F1EDE4] lg:flex lg:flex-col">
+      <aside aria-hidden className="relative hidden overflow-hidden border-r border-white/10 bg-[#16140F] p-12 text-[#F1EDE4] lg:flex lg:flex-col">
         <div className="absolute -bottom-32 -left-24 h-96 w-96 rounded-full bg-[#FF7F5E]/20 blur-3xl" />
         <p className="relative inline-flex w-fit items-center gap-2 rounded-full border border-white/15 px-3 py-1 text-sm text-white/75">
           <span className="h-2 w-2 rounded-full bg-[#FF7F5E]" /> {t('landing.live')}
