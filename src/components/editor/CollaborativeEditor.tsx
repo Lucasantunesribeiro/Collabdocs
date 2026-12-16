@@ -315,7 +315,7 @@ function EditorView(p: ViewProps) {
         </div>
       )}
       {canEdit ? (
-        <div className="sticky top-16 z-10 overflow-hidden rounded-t-2xl">
+        <div className="sticky top-14 z-10 overflow-hidden rounded-t-2xl">
           <Toolbar editor={editor} labels={labels} onLink={openLink} onImage={() => setDialog({ type: 'image' })} />
         </div>
       ) : (
