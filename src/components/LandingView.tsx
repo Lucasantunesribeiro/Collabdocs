@@ -89,7 +89,7 @@ export default function LandingView() {
               </div>
               <p className="mt-4 text-sm text-muted">{t('landing.cta.note')}</p>
             </div>
-            <div className="animate-rise [animation-delay:120ms] lg:pl-4">
+            <div className="lg:pl-4">
               <EditorMockup />
             </div>
           </div>

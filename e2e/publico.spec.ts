@@ -35,7 +35,7 @@ test.describe('Páginas públicas', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: 'Escreva junto, no mesmo documento, ao mesmo tempo.' }),
     ).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Experimentar como visitante' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Experimentar como visitante' }).first()).toBeVisible()
     await expect(page.getByRole('link', { name: 'Entrar com uma conta' })).toHaveAttribute('href', /\/auth\/signin/)
 
     expect(erros, `erros de console na landing:\n${erros.join('\n')}`).toEqual([])
