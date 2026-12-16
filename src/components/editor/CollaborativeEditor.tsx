@@ -307,20 +307,20 @@ function EditorView(p: ViewProps) {
 
   return (
     <div
-      className={`cd-editor relative flex flex-col overflow-hidden rounded-lg border border-slate-300 dark:border-slate-700 ${p.className ?? ''}`}
+      className={`cd-editor relative flex flex-col rounded-2xl border border-line shadow-[0_1px_2px_rgb(var(--shadow)/0.06),0_24px_48px_-32px_rgb(var(--shadow)/0.3)] ${p.className ?? ''}`}
     >
       {denied && (
-        <div role="alert" className="border-b border-red-300 bg-red-50 px-3 py-2 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
+        <div role="alert" className="rounded-t-2xl border-b border-danger/30 bg-danger-soft px-4 py-2.5 text-sm font-medium text-danger">
           {labels.denied}
         </div>
       )}
       {canEdit ? (
-        <div className="sticky top-0 z-10">
+        <div className="sticky top-16 z-10 overflow-hidden rounded-t-2xl">
           <Toolbar editor={editor} labels={labels} onLink={openLink} onImage={() => setDialog({ type: 'image' })} />
         </div>
       ) : (
         !denied && (
-          <div className="border-b border-slate-300 bg-slate-50 px-3 py-1.5 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+          <div className="rounded-t-2xl border-b border-line bg-surface2 px-4 py-2 text-sm text-muted">
             {labels.readOnly}
           </div>
         )
@@ -408,11 +408,11 @@ function StatusBar({
     denied: labels.denied,
   }
   const dot: Record<ConnectionState, string> = {
-    connecting: 'bg-amber-500',
-    connected: 'bg-green-600',
-    reconnecting: 'bg-amber-500',
-    offline: 'bg-slate-500',
-    denied: 'bg-red-600',
+    connecting: 'bg-warn animate-pulse',
+    connected: 'bg-ok',
+    reconnecting: 'bg-warn animate-pulse',
+    offline: 'bg-muted',
+    denied: 'bg-danger',
   }
   const time = lastSavedAt?.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) ?? ''
   const saveText: Record<SavingState, string> = {
@@ -424,32 +424,32 @@ function StatusBar({
   }
 
   return (
-    <div className="cd-statusbar flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-300 bg-slate-50 px-3 py-1.5 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+    <div className="cd-statusbar flex flex-wrap items-center gap-x-4 gap-y-1 rounded-b-2xl border-t border-line bg-surface2/60 px-4 py-2 text-sm text-muted">
       <span className="inline-flex items-center gap-1.5">
         <span aria-hidden="true" className={`inline-block h-2 w-2 rounded-full ${dot[connection]}`} />
         {connText[connection]}
       </span>
       {/* região viva: leitores de tela anunciam salvamento/erro/offline sem roubar o foco */}
-      <span role="status" aria-live="polite" className={saving === 'error' ? 'font-medium text-red-700 dark:text-red-400' : ''}>
+      <span role="status" aria-live="polite" className={saving === 'error' ? 'font-medium text-danger' : ''}>
         {showSave ? saveText[saving] : ''}
         {connection === 'offline' ? ` ${labels.offlineHint}` : ''}
       </span>
       <span className="ml-auto inline-flex items-center gap-3">
         {peers.length > 0 && (
-          <span className="inline-flex items-center gap-1" role="list" aria-label={labels.peersLabel(peers.length)}>
+          <span className="inline-flex items-center -space-x-1.5" role="list" aria-label={labels.peersLabel(peers.length)}>
             {peers.slice(0, 6).map((peer) => (
               <span
                 key={`${peer.name}|${peer.color}`}
                 role="listitem"
                 title={peer.name}
                 aria-label={peer.name}
-                className="inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold text-white"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold text-white ring-2 ring-surface transition-transform hover:z-10 hover:-translate-y-0.5"
                 style={{ backgroundColor: peer.color }}
               >
                 {peer.name.trim().charAt(0).toUpperCase()}
               </span>
             ))}
-            {peers.length > 6 && <span className="text-xs">+{peers.length - 6}</span>}
+            {peers.length > 6 && <span className="pl-2.5 text-xs">+{peers.length - 6}</span>}
           </span>
         )}
         <span>{labels.words(words)}</span>

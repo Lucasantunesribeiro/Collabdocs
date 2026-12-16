@@ -2,78 +2,106 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Sistema visual "tinta e papel": superfícies quentes, texto de alto contraste,
-   um único acento verde-petróleo. Tokens em canais RGB para aceitar opacidade. */
+/*
+ * Identidade "Revisão": papel quente, tinta quase preta e um único acento
+ * vermelhão — a caneta do revisor. Botões principais são de tinta; o vermelhão
+ * marca o que está vivo (cursor, seleção, links, foco). Tokens em canais RGB
+ * para aceitar opacidade no Tailwind (`bg-accent/10`).
+ * Contrastes verificados para AA: texto comum >= 4.5:1 sobre --bg e --surface.
+ */
 @layer base {
   :root {
-    --bg: 250 248 244;
+    --bg: 247 245 240;
     --surface: 255 255 255;
-    --surface-2: 243 240 233;
-    --line: 222 216 203;
-    --ink: 28 27 24;
-    --muted: 94 90 82;
-    --accent: 15 94 89;
+    --surface-2: 239 236 228;
+    --line: 226 221 209;
+    --line-strong: 201 194 179;
+    --ink: 22 20 15;
+    --muted: 98 93 82;
+    --accent: 194 53 25;
     --accent-fg: 255 255 255;
-    --accent-soft: 223 240 237;
-    --danger: 176 38 38;
-    --danger-soft: 252 233 231;
-    --warn: 133 77 0;
-    --warn-soft: 252 240 215;
-    --ok: 22 101 52;
+    --accent-soft: 251 230 221;
+    --danger: 168 29 36;
+    --danger-soft: 252 231 231;
+    --warn: 128 82 0;
+    --warn-soft: 250 239 210;
+    --ok: 21 112 66;
+    --ok-soft: 222 243 230;
+    --shadow: 41 33 20;
     color-scheme: light;
   }
   .dark {
-    --bg: 20 20 18;
-    --surface: 29 28 25;
-    --surface-2: 40 39 35;
-    --line: 62 60 54;
-    --ink: 242 239 232;
-    --muted: 176 171 160;
-    --accent: 94 196 184;
-    --accent-fg: 10 30 28;
-    --accent-soft: 24 52 49;
-    --danger: 248 133 125;
-    --danger-soft: 62 28 26;
-    --warn: 235 190 100;
-    --warn-soft: 56 44 20;
-    --ok: 110 200 140;
+    --bg: 16 15 13;
+    --surface: 25 24 21;
+    --surface-2: 35 33 29;
+    --line: 47 45 40;
+    --line-strong: 70 67 60;
+    --ink: 241 237 228;
+    --muted: 167 161 148;
+    --accent: 255 127 94;
+    --accent-fg: 26 12 6;
+    --accent-soft: 58 29 20;
+    --danger: 255 128 128;
+    --danger-soft: 64 24 24;
+    --warn: 240 192 96;
+    --warn-soft: 54 42 18;
+    --ok: 104 211 150;
+    --ok-soft: 20 48 34;
+    --shadow: 0 0 0;
     color-scheme: dark;
   }
 
-  html { -webkit-text-size-adjust: 100%; }
+  html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
   body {
     @apply bg-bg font-sans text-ink antialiased;
     min-width: 320px;
+    font-feature-settings: 'ss01', 'cv11';
   }
-  h1, h2, h3 { @apply font-display tracking-tight; }
-  :focus-visible { outline: 2px solid rgb(var(--accent)); outline-offset: 2px; border-radius: 4px; }
-  ::selection { background: rgb(var(--accent) / 0.25); }
+  h1, h2, h3 { @apply font-display; letter-spacing: -0.025em; text-wrap: balance; }
+  p { text-wrap: pretty; }
+  :focus-visible { outline: 2px solid rgb(var(--accent)); outline-offset: 2px; border-radius: 6px; }
+  ::selection { background: rgb(var(--accent) / 0.22); }
   @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
   }
 }
 
 @layer components {
   /* Alvo de toque mínimo de 44 px em todos os controles */
   .btn {
-    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-transparent px-4 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-[44px] select-none items-center justify-center gap-2 rounded-xl border border-transparent px-4 text-sm font-semibold transition-[background-color,border-color,color,box-shadow,transform] duration-150 ease-out active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
   }
-  .btn-primary { @apply btn bg-accent text-accent-fg hover:opacity-90; }
-  .btn-secondary { @apply btn border-line bg-surface text-ink hover:bg-surface2; }
+  .btn-primary { @apply btn bg-ink text-bg shadow-[0_1px_0_rgb(255_255_255/0.12)_inset,0_1px_2px_rgb(var(--shadow)/0.25)] hover:bg-ink/85; }
+  .btn-accent { @apply btn bg-accent text-accent-fg hover:bg-accent/90; }
+  .btn-secondary { @apply btn border-line-strong/70 bg-surface text-ink shadow-[0_1px_2px_rgb(var(--shadow)/0.06)] hover:border-line-strong hover:bg-surface2; }
   .btn-ghost { @apply btn text-muted hover:bg-surface2 hover:text-ink; }
-  .btn-danger { @apply btn bg-danger text-bg hover:opacity-90; }
-  .btn-icon { @apply inline-flex h-11 w-11 items-center justify-center rounded-xl text-muted transition-colors hover:bg-surface2 hover:text-ink; }
+  .btn-danger { @apply btn bg-danger text-bg hover:bg-danger/90; }
+  .btn-icon { @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-muted transition-colors duration-150 hover:bg-surface2 hover:text-ink active:scale-95 disabled:pointer-events-none disabled:opacity-40; }
   .input {
-    @apply min-h-[44px] w-full rounded-xl border border-line bg-surface px-3.5 text-base text-ink placeholder:text-muted/80 sm:text-sm;
+    @apply min-h-[44px] w-full rounded-xl border border-line-strong/70 bg-surface px-3.5 text-base text-ink shadow-[0_1px_2px_rgb(var(--shadow)/0.04)_inset] transition-[border-color,box-shadow] duration-150 placeholder:text-muted/80 hover:border-line-strong focus:border-accent focus:shadow-[0_0_0_3px_rgb(var(--accent)/0.15)] focus:outline-none sm:text-sm;
   }
-  .card { @apply rounded-xl border border-line bg-surface; }
+  .card { @apply rounded-2xl border border-line bg-surface shadow-[0_1px_2px_rgb(var(--shadow)/0.04)]; }
+  .kicker { @apply font-mono text-xs font-medium uppercase tracking-[0.14em] text-accent; }
+  .chip { @apply inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1 text-xs font-medium text-muted; }
   .skeleton { @apply relative overflow-hidden rounded-xl bg-surface2; }
   .skeleton::after {
     content: '';
     @apply absolute inset-0 -translate-x-full animate-[shimmer_1.4s_infinite] bg-gradient-to-r from-transparent via-surface/70 to-transparent;
   }
   dialog.dialog {
-    @apply m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-line bg-surface p-0 text-ink shadow-xl;
+    @apply m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-line bg-surface p-0 text-ink shadow-[0_24px_64px_-16px_rgb(var(--shadow)/0.35)];
   }
-  dialog.dialog::backdrop { background: rgb(0 0 0 / 0.5); }
+  dialog.dialog[open] { animation: dialog-in 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
+  dialog.dialog::backdrop { background: rgb(16 15 13 / 0.45); backdrop-filter: blur(2px); }
+
+  /* Fundo pontilhado de "papel quadriculado" usado na landing */
+  .paper-grid {
+    background-image: radial-gradient(rgb(var(--ink) / 0.09) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+}
+
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
 }

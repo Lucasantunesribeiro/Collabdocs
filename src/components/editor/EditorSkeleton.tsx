@@ -7,19 +7,19 @@ export function EditorSkeleton({ label = DEFAULT_LABELS.loading }: { label?: str
       role="status"
       aria-live="polite"
       aria-busy="true"
-      className="overflow-hidden rounded-lg border border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900"
+      className="overflow-hidden rounded-2xl border border-line bg-surface"
     >
       <span className="sr-only">{label}</span>
-      <div className="flex gap-2 border-b border-slate-300 bg-slate-50 p-2 dark:border-slate-700 dark:bg-slate-800">
+      <div className="flex gap-1 border-b border-line p-1.5">
         {Array.from({ length: 8 }, (_, i) => (
-          <div key={i} className="h-10 w-10 shrink-0 animate-pulse rounded-md bg-slate-200 dark:bg-slate-700" />
+          <div key={i} className="h-10 w-10 shrink-0 skeleton rounded-lg" />
         ))}
       </div>
-      <div className="space-y-3 p-6">
-        <div className="h-7 w-2/5 animate-pulse rounded bg-slate-200 dark:bg-slate-700" />
-        <div className="h-4 w-full animate-pulse rounded bg-slate-200 dark:bg-slate-700" />
-        <div className="h-4 w-11/12 animate-pulse rounded bg-slate-200 dark:bg-slate-700" />
-        <div className="h-4 w-3/4 animate-pulse rounded bg-slate-200 dark:bg-slate-700" />
+      <div className="mx-auto max-w-[46rem] space-y-3 px-5 py-8 md:px-14 md:py-12">
+        <div className="h-7 w-2/5 skeleton rounded" />
+        <div className="h-4 w-full skeleton rounded" />
+        <div className="h-4 w-11/12 skeleton rounded" />
+        <div className="h-4 w-3/4 skeleton rounded" />
       </div>
     </div>
   )

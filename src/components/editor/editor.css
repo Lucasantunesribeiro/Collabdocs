@@ -1,27 +1,16 @@
 /*
- * Estilos do conteúdo do editor. Usam as variáveis globais --background/--foreground
- * quando existem; senão caem em valores locais. Tema escuro via classe `.dark`
- * (Tailwind darkMode: 'class').
+ * Estilos do conteúdo do editor. Leem os tokens da identidade (globals.css, canais RGB),
+ * então o tema escuro vem de graça pela classe `.dark` no <html>.
  */
 .cd-editor {
-  --cd-bg: var(--background, #ffffff);
-  --cd-fg: var(--foreground, #0f172a);
-  --cd-muted: #475569;
-  --cd-border: #cbd5e1;
-  --cd-subtle: #f1f5f9;
-  --cd-link: #1d4ed8;
-  --cd-code-bg: #eef2f7;
-  --cd-selection: rgba(29, 78, 216, 0.25);
-}
-.dark .cd-editor {
-  --cd-bg: var(--background, #0b1020);
-  --cd-fg: var(--foreground, #e6e8ee);
-  --cd-muted: #a3adc2;
-  --cd-border: #334155;
-  --cd-subtle: #1e293b;
-  --cd-link: #93c5fd;
-  --cd-code-bg: #1e293b;
-  --cd-selection: rgba(147, 197, 253, 0.3);
+  --cd-bg: rgb(var(--surface));
+  --cd-fg: rgb(var(--ink));
+  --cd-muted: rgb(var(--muted));
+  --cd-border: rgb(var(--line));
+  --cd-subtle: rgb(var(--surface-2));
+  --cd-link: rgb(var(--accent));
+  --cd-code-bg: rgb(var(--surface-2));
+  --cd-selection: rgb(var(--accent) / 0.22);
 }
 
 .cd-editor {
@@ -30,23 +19,27 @@
 }
 
 .cd-content {
-  min-height: 50vh;
-  padding: 1rem;
+  min-height: 55vh;
+  padding: 1.5rem 1.25rem 4rem;
   outline: none;
   font-size: 1.0625rem;
-  line-height: 1.7;
+  line-height: 1.75;
   overflow-wrap: anywhere;
 }
+/* coluna de leitura no estilo "folha": largura confortável e respiro dos dois lados */
 @media (min-width: 768px) {
   .cd-content {
-    padding: 2rem 3rem;
+    max-width: 46rem;
+    margin: 0 auto;
+    padding: 3rem 3.5rem 6rem;
   }
 }
 
 .cd-content > * + * { margin-top: 0.75em; }
-.cd-content h1 { font-size: 2rem; line-height: 1.25; font-weight: 700; margin-top: 1.4em; }
-.cd-content h2 { font-size: 1.5rem; line-height: 1.3; font-weight: 700; margin-top: 1.3em; }
+.cd-content h1 { font-size: 2.1rem; line-height: 1.2; font-weight: 700; margin-top: 1.4em; }
+.cd-content h2 { font-size: 1.55rem; line-height: 1.3; font-weight: 700; margin-top: 1.3em; }
 .cd-content h3 { font-size: 1.25rem; line-height: 1.35; font-weight: 600; margin-top: 1.2em; }
+.cd-content > :first-child { margin-top: 0; }
 .cd-content a { color: var(--cd-link); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .cd-content ul, .cd-content ol { padding-left: 1.5rem; }
 .cd-content ul { list-style: disc; }
@@ -54,7 +47,7 @@
 .cd-content li > p { margin: 0; }
 .cd-content li + li { margin-top: 0.25em; }
 .cd-content blockquote {
-  border-left: 4px solid var(--cd-border);
+  border-left: 3px solid var(--cd-link);
   padding: 0.1rem 1rem;
   color: var(--cd-muted);
 }
@@ -62,7 +55,7 @@
   background: var(--cd-code-bg);
   border-radius: 0.25rem;
   padding: 0.1em 0.35em;
-  font: 0.9em ui-monospace, SFMono-Regular, Consolas, monospace;
+  font: 0.9em var(--font-mono), ui-monospace, Consolas, monospace;
 }
 .cd-content pre {
   background: var(--cd-code-bg);
@@ -70,7 +63,7 @@
   border-radius: 0.5rem;
   padding: 0.85rem 1rem;
   overflow-x: auto;
-  font: 0.9rem/1.55 ui-monospace, SFMono-Regular, Consolas, monospace;
+  font: 0.9rem/1.55 var(--font-mono), ui-monospace, Consolas, monospace;
 }
 .cd-content pre code { background: none; padding: 0; font: inherit; }
 .cd-content hr { border: 0; border-top: 1px solid var(--cd-border); margin: 1.5rem 0; }
@@ -131,10 +124,11 @@
   left: -2px;
   z-index: 20;
   padding: 0.05rem 0.4rem;
-  border-radius: 0.25rem 0.25rem 0.25rem 0;
+  border-radius: 0.3rem 0.3rem 0.3rem 0;
   background: var(--cd-caret-color, #475569);
   color: #fff;
-  font: 600 0.72rem/1.3 system-ui, sans-serif;
+  font: 600 0.75rem/1.35 var(--font-sans), system-ui, sans-serif;
+  box-shadow: 0 2px 6px -2px rgb(0 0 0 / 0.35);
   white-space: nowrap;
   user-select: none;
 }
@@ -142,8 +136,9 @@
   background: color-mix(in srgb, var(--cd-caret-color, #475569) 28%, transparent);
 }
 
-/* Toolbar rolável no celular */
-.cd-toolbar { scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
+/* Toolbar rolável no celular, sem trilho de barra de rolagem aparecendo */
+.cd-toolbar { scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.cd-toolbar::-webkit-scrollbar { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .cd-editor * { scroll-behavior: auto !important; }
